@@ -68,7 +68,7 @@ async function provision(client: PoolClient) {
     if (entry.role) {
       if (!playerId) {
         playerId = randomUUID();
-        await client.query("insert into public.players(id,animal,city,display_name,role) values($1,$2,$3,$4,$5)", [playerId, entry.username, entry.city, `${entry.username} DI ${entry.city}`, entry.role]);
+        await client.query("insert into public.players(id,animal,city,display_name,role,initial_elo) values($1,$2,$3,$4,$5,100)", [playerId, entry.username, entry.city, `${entry.username} DI ${entry.city}`, entry.role]);
       } else await client.query("update public.players set animal=$1,city=$2,display_name=$3,role=$4 where id=$5", [entry.username, entry.city, `${entry.username} DI ${entry.city}`, entry.role, playerId]);
     }
     await client.query("update public.users set username=$1,password_hash=$2,player_id=$3,enabled=$4 where legacy_name=$5", [entry.username, hashPassword(entry.city), playerId, !!playerId && !!entry.role, entry.legacyName]);
@@ -119,8 +119,8 @@ async function promote(client: PoolClient) {
   }
   const calculated = recalculateHistory(matches, players);
   for (const p of calculated.players) await client.query("update public.players set current_elo=$1 where id=$2", [p.currentElo,p.id]);
-  for (const e of calculated.events) await client.query(`insert into public.elo_events(match_id,player_id,opponent_id,elo_before,performance_result_delta,challenge_gap_before,challenge_delta,total_requested_delta,actual_delta,elo_after)
-    values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`, [e.matchId,e.playerId,e.opponentId,e.eloBefore,e.performanceResultDelta,e.challengeGapBefore,e.challengeDelta,e.totalRequestedDelta,e.actualDelta,e.eloAfter]);
+  for (const e of calculated.events) await client.query(`insert into public.elo_events(match_id,player_id,opponent_id,elo_before,performance_result_delta,challenge_gap_before,challenge_delta,total_requested_delta,actual_delta,elo_after,normalized_performance_delta)
+    values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`, [e.matchId,e.playerId,e.opponentId,e.eloBefore,e.performanceResultDelta,e.challengeGapBefore,e.challengeDelta,e.totalRequestedDelta,e.actualDelta,e.eloAfter,e.normalizedPerformanceDelta]);
   await client.query("update public.import_batches set promoted_at=now(),chronology_confirmed=true where id=$1", [batch.rows[0].id]);
   console.log(`Ufficializzate ${matches.length} partite, ${calculated.events.length} eventi ELO. Le righe senza gol restano nell'archivio importazione.`);
 }
@@ -131,15 +131,15 @@ async function recalculateDatabase(client: PoolClient) {
   const seasons = await client.query("select distinct season_id from public.matches where status='completed'");
   if (seasons.rowCount && seasons.rowCount > 1) throw new Error("Ricalcolo multi-stagione da configurare prima di procedere.");
   await client.query(`insert into public.elo_recalculation_backups(reason,previous_state)
-    select 'Excel come base ELO senza sfide; nuove partite con regole complete', jsonb_build_object(
-      'players',coalesce((select jsonb_agg(jsonb_build_object('id',id,'current_elo',current_elo)) from public.players),'[]'::jsonb),
+    select 'ELO normalizzato per partite concluse, vittoria/sconfitta 3, soglia attaccanti 5, bonus difesa 1', jsonb_build_object(
+      'players',coalesce((select jsonb_agg(jsonb_build_object('id',id,'current_elo',current_elo,'initial_elo',initial_elo)) from public.players),'[]'::jsonb),
       'events',coalesce((select jsonb_agg(to_jsonb(e)) from public.elo_events e),'[]'::jsonb),
       'policies',coalesce((select jsonb_agg(jsonb_build_object('id',id,'rating_policy',rating_policy)) from public.matches),'[]'::jsonb))`);
   await client.query("update public.matches set rating_policy='baseline' where import_batch_id is not null and rating_policy<>'baseline'");
   const rosterRows = await client.query("select * from public.players");
   const gameRows = await client.query("select * from public.matches where status='completed'");
   const goalRows = await client.query("select * from public.match_goals");
-  const players: Player[] = rosterRows.rows.map((r)=>({id:r.id,animal:r.animal,city:r.city,displayName:r.display_name,role:r.role,active:r.active,currentElo:100}));
+  const players: Player[] = rosterRows.rows.map((r)=>({id:r.id,animal:r.animal,city:r.city,displayName:r.display_name,role:r.role,active:r.active,currentElo:100,initialElo:Number(r.initial_elo ?? 100)}));
   const scores = new Map<string,Record<string,number>>();
   for(const row of goalRows.rows) {const score=scores.get(row.match_id)??{}; score[row.player_id]=row.goals; scores.set(row.match_id,score);}
   const matches: HistoricalMatch[] = gameRows.rows.map((r)=>({id:r.id,status:r.status,ratingPolicy:r.rating_policy,
@@ -148,9 +148,9 @@ async function recalculateDatabase(client: PoolClient) {
   const calculated = recalculateHistory(matches,players);
   await client.query("delete from public.elo_events");
   for(const player of calculated.players) await client.query("update public.players set current_elo=$1 where id=$2",[player.currentElo,player.id]);
-  for(const e of calculated.events) await client.query(`insert into public.elo_events(match_id,player_id,opponent_id,elo_before,performance_result_delta,challenge_gap_before,challenge_delta,total_requested_delta,actual_delta,elo_after)
-    values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,[e.matchId,e.playerId,e.opponentId,e.eloBefore,e.performanceResultDelta,e.challengeGapBefore,e.challengeDelta,e.totalRequestedDelta,e.actualDelta,e.eloAfter]);
-  console.log(`Ricalcolate ${matches.length} partite e ${calculated.events.length} eventi. Salvata copia dei precedenti ELO/eventi. Sfide Excel: zero; nuove partite: regole complete.`);
+  for(const e of calculated.events) await client.query(`insert into public.elo_events(match_id,player_id,opponent_id,elo_before,performance_result_delta,challenge_gap_before,challenge_delta,total_requested_delta,actual_delta,elo_after,normalized_performance_delta)
+    values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,[e.matchId,e.playerId,e.opponentId,e.eloBefore,e.performanceResultDelta,e.challengeGapBefore,e.challengeDelta,e.totalRequestedDelta,e.actualDelta,e.eloAfter,e.normalizedPerformanceDelta]);
+  console.log(`Ricalcolate ${matches.length} partite e ${calculated.events.length} eventi. Salvata copia dei precedenti ELO/eventi. Media prestazione/risultato su tutte le partite; sfide solo sulle nuove.`);
 }
 
 async function main() {
@@ -169,7 +169,7 @@ try {
       return {id:`excel-row-${m.sourceRow}`, status:"completed", ratingPolicy:"baseline", home:team(m.participants.slice(0,2)), away:team(m.participants.slice(2)), goals:Object.fromEntries(m.participants.map((id,i) => [id,m.goals[i]!])), historyOrder:m.sourceRow, createdAt:"", seasonId:"excel", version:1};
     });
     const result=recalculateHistory(matches,players);
-    const output={ratingPolicy:"Excel: prestazione e risultato, senza sfida; nuove partite: regolamento completo",sourceSha256:workbook.sha256, ordering:"Ordine delle righe confermato dal proprietario", completedMatches:matches.length, excludedMatches:workbook.matches.length-matches.length, events:result.events.length, players:result.players.sort((a,b)=>b.currentElo-a.currentElo).map((p)=>({legacyName:p.id,username:p.animal,role:p.role,elo:Number(p.currentElo.toFixed(1))}))};
+    const output={ratingPolicy:"Base 100 + media prestazione/risultato sulle partite concluse + sfide cumulative delle sole nuove partite",sourceSha256:workbook.sha256, ordering:"Ordine delle righe confermato dal proprietario", completedMatches:matches.length, excludedMatches:workbook.matches.length-matches.length, events:result.events.length, players:result.players.sort((a,b)=>b.currentElo-a.currentElo).map((p)=>({legacyName:p.id,username:p.animal,role:p.role,elo:p.currentElo,matches:p.ratingMatches,performanceTotal:p.ratingPerformanceTotal}))};
     writeFileSync("data/imports/elo-preview.json", JSON.stringify(output,null,2)+"\n");
     console.log(`Calcolati ${matches.length} risultati, ${result.events.length} eventi ELO. Report: data/imports/elo-preview.json`);
     return;
@@ -180,7 +180,7 @@ try {
     const actual=await db.query(`select u.legacy_name,u.username,u.password_hash,p.* from public.users u join public.players p on p.id=u.player_id`);
     const games=await db.query("select * from public.matches where status='completed'");
     const goals=await db.query("select * from public.match_goals");
-    const currentRoster: Player[]=actual.rows.map((r)=>({id:r.id,animal:r.animal,city:r.city,displayName:r.display_name,role:r.role,active:r.active,currentElo:Number(r.current_elo)}));
+    const currentRoster: Player[]=actual.rows.map((r)=>({id:r.id,animal:r.animal,city:r.city,displayName:r.display_name,role:r.role,active:r.active,currentElo:Number(r.current_elo),initialElo:Number(r.initial_elo ?? 100)}));
     const scores=new Map<string,Record<string,number>>();
     for(const r of goals.rows) {const score=scores.get(r.match_id)??{};score[r.player_id]=r.goals;scores.set(r.match_id,score);}
     const history: HistoricalMatch[]=games.rows.map((r)=>({id:r.id,status:r.status,ratingPolicy:r.rating_policy,home:{strikerId:r.home_striker_id,defenderId:r.home_defender_id},away:{strikerId:r.away_striker_id,defenderId:r.away_defender_id},goals:scores.get(r.id)??{},historyOrder:r.history_order??undefined,createdAt:r.created_at.toISOString(),completedAt:r.completed_at?.toISOString(),version:r.version,seasonId:r.season_id}));
@@ -199,7 +199,7 @@ try {
     const referee=await db.query("select username_norm,password_hash,player_id,is_admin,enabled from public.users where is_admin");
     const config: {password:string}=JSON.parse(readFileSync("data/referee.local.json","utf8"));
     if(referee.rowCount!==1 || referee.rows[0].username_norm!=="roberto" || referee.rows[0].player_id!==null || !referee.rows[0].enabled || !verifyPassword(config.password,referee.rows[0].password_hash)) throw new Error("Verifica arbitro fallita.");
-    if(counts.rows[0].users!==15 || counts.rows[0].enabled!==15 || counts.rows[0].events!==counts.rows[0].completed*4 || counts.rows[0].source_rows!==40) throw new Error("Conteggi database inattesi.");
+    if(counts.rows[0].users<15 || counts.rows[0].enabled<15 || counts.rows[0].events!==counts.rows[0].completed*4 || counts.rows[0].source_rows!==40) throw new Error("Conteggi database inattesi.");
     console.log({...counts.rows[0],accounts_verified:true,elo_verified:true,public_access_blocked:true});
   } else if (command === "check") {
     const result = await db.query("select current_database() is not null as connected, to_regclass('public.users') is not null as users_table, to_regclass('public.matches') is not null as matches_table");

@@ -1,4 +1,4 @@
-import { computeMatchEloDeltas } from "./elo";
+import { applyMatchEloDelta, computeMatchEloDeltas } from "./elo";
 import { SUPERLEGA_ELO_CONFIG } from "./trophies";
 import type { MatchRecord, Player, PlayerEloDelta } from "@/types/domain";
 
@@ -20,7 +20,7 @@ export function validateHistoricalMatch(match: MatchRecord, players: Player[]) {
 /** Imported matches use confirmed source order; subsequent matches use completion time + id. */
 export function recalculateHistory(matches: HistoricalMatch[], roster: Player[]) {
   if (new Set(roster.map((p) => p.id)).size !== roster.length) throw new Error("Roster duplicato.");
-  const players = roster.map((p) => ({ ...p, currentElo: SUPERLEGA_ELO_CONFIG.baseElo as number }));
+  const players: Player[] = roster.map((p) => ({ ...p, initialElo: p.initialElo ?? SUPERLEGA_ELO_CONFIG.baseElo, currentElo: p.initialElo ?? SUPERLEGA_ELO_CONFIG.baseElo, ratingMatches: 0, ratingPerformanceTotal: 0, ratingChallengeTotal: 0 }));
   const official = matches.filter((m) => m.status === "completed");
   if (new Set(official.map((m) => m.id)).size !== official.length) throw new Error("Partita duplicata.");
   official.forEach((match) => {
@@ -49,7 +49,7 @@ export function recalculateHistory(matches: HistoricalMatch[], roster: Player[])
       const opponent = players.find((p) => p.id === opponentId)!;
       events.push({ ...delta, matchId: match.id, opponentId, challengeGapBefore: Math.abs(delta.eloBefore - opponent.currentElo) });
     }
-    for (const delta of deltas) players.find((p) => p.id === delta.playerId)!.currentElo = delta.eloAfter;
+    for (const delta of deltas) applyMatchEloDelta(players.find((p) => p.id === delta.playerId)!, delta);
   }
   return { players, events };
 }

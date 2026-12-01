@@ -1,6 +1,7 @@
 import "server-only";
 import type { PoolClient } from "pg";
 import { database } from "./db";
+import { PLAYER_RATING_SELECT, playerFromRow, type PlayerRow } from "./player-row";
 import { computeMatchEloDeltas } from "../domain/elo";
 import { lastPartnersFromMatches, repeatsLastPartner } from "../domain/pairings";
 import { validateHistoricalMatch } from "../domain/history";
@@ -19,11 +20,10 @@ interface MatchRow {
   owner_user_id: string | null; scorekeeper_user_id: string | null;
   rating_policy: "baseline" | "standard"; created_at: Date; completed_at: Date | null; version: number;
 }
-interface PlayerRow { id: string; animal: string; city: string; display_name: string; role: Player["role"]; active: boolean; current_elo: string }
-interface EventRow { player_id: string; elo_before: string; performance_result_delta: string; challenge_delta: string; total_requested_delta: string; elo_after: string; actual_delta: string }
+interface EventRow { player_id: string; elo_before: string; performance_result_delta: string; normalized_performance_delta: string; challenge_delta: string; total_requested_delta: string; elo_after: string; actual_delta: string }
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export function isUuid(value: unknown): value is string { return typeof value === "string" && uuid.test(value); }
-const playersFromRows = (rows: PlayerRow[]): Player[] => rows.map((p) => ({ id: p.id, animal: p.animal, city: p.city, displayName: p.display_name, role: p.role, active: p.active, currentElo: Number(p.current_elo) }));
+const playersFromRows = (rows: PlayerRow[]): Player[] => rows.map(playerFromRow);
 
 async function transaction<T>(pool: MatchDatabase, operation: (client: MatchClient) => Promise<T>, readOnly = false): Promise<T> {
   const client = await pool.connect();
@@ -52,7 +52,7 @@ function hydratedMatch(row: MatchRow, details: MatchDetails): LiveMatch {
     createdAt: new Date(row.created_at).toISOString(), completedAt: row.completed_at ? new Date(row.completed_at).toISOString() : undefined,
     version: row.version, seasonId: row.season_id, scorekeeperId: row.scorekeeper_user_id ?? undefined,
     canUndo: row.status === "live" && details.can_undo,
-    eloDeltas: details.events.map((e) => ({ playerId: e.player_id, eloBefore: Number(e.elo_before), performanceResultDelta: Number(e.performance_result_delta), challengeDelta: Number(e.challenge_delta), totalRequestedDelta: Number(e.total_requested_delta), eloAfter: Number(e.elo_after), actualDelta: Number(e.actual_delta) })),
+    eloDeltas: details.events.map((e) => ({ playerId: e.player_id, eloBefore: Number(e.elo_before), performanceResultDelta: Number(e.performance_result_delta), normalizedPerformanceDelta: Number(e.normalized_performance_delta), challengeDelta: Number(e.challenge_delta), totalRequestedDelta: Number(e.total_requested_delta), eloAfter: Number(e.elo_after), actualDelta: Number(e.actual_delta) })),
   };
 }
 const matchDetailsSql = (id: string) => `
@@ -71,7 +71,7 @@ export async function getMatchScreen(actor: MatchActor, pool: MatchDatabase = da
     // holding a connection across multiple network round trips or a read transaction.
     const result = await client.query<MatchDetails & {is_admin: boolean; username_norm: string; players: PlayerRow[]; match: MatchRow|null}>(`
       select u.is_admin,u.username_norm,
-        (select coalesce(jsonb_agg(to_jsonb(p) order by p.animal),'[]'::jsonb) from public.players p) as players,
+        (select coalesce(jsonb_agg(to_jsonb(p) order by p.animal),'[]'::jsonb) from (${PLAYER_RATING_SELECT}) p) as players,
         row_to_json(m) as match, ${matchDetailsSql('m.id')}
       from public.users u
       left join lateral (select * from public.matches where status in('draft','live') order by created_at,id limit 1) m on true
@@ -96,7 +96,7 @@ export async function createLiveMatch(actor: MatchActor, input: CreateLiveMatch,
     }
     const active = await client.query<MatchRow>("select * from public.matches where status in('draft','live')");
     if (active.rows[0]) throw new MatchError(409, "Hai già una partita in corso. È stata ripristinata.", await hydrate(client, active.rows[0]));
-    const roster = await client.query<PlayerRow>("select * from public.players where id=any($1::uuid[]) and active for share", [ids]);
+    const roster = await client.query<PlayerRow>(`${PLAYER_RATING_SELECT} where p.id=any($1::uuid[]) and p.active for share of p`, [ids]);
     const players = playersFromRows(roster.rows);
     const expectedRoles = ["striker", "defender", "striker", "defender"];
     if (ids.some((id, i) => players.find((p) => p.id === id)?.role !== expectedRoles[i])) throw new MatchError(400, "Ogni squadra deve avere un attaccante e un difensore attivi.");
@@ -149,7 +149,7 @@ export async function changeLiveMatch(actor: MatchActor, matchId: string, action
       await client.query("update public.match_goals set goals=goals-$1 where match_id=$2 and player_id=$3", [last.rows[0].delta, matchId, last.rows[0].player_id]);
     } else if (action.kind === "finalize") {
       const ids = [row.home_striker_id, row.home_defender_id, row.away_striker_id, row.away_defender_id];
-      const roster = await client.query<PlayerRow>("select * from public.players where id=any($1::uuid[]) order by id for update", [ids]);
+      const roster = await client.query<PlayerRow>(`${PLAYER_RATING_SELECT} where p.id=any($1::uuid[]) order by p.id for update of p`, [ids]);
       const players = playersFromRows(roster.rows);
       validateHistoricalMatch(match, players);
       let deltas: PlayerEloDelta[];
@@ -158,8 +158,8 @@ export async function changeLiveMatch(actor: MatchActor, matchId: string, action
       for (const delta of deltas) {
         const opponentId = delta.playerId === row.home_striker_id ? row.away_striker_id : delta.playerId === row.away_striker_id ? row.home_striker_id : delta.playerId === row.home_defender_id ? row.away_defender_id : row.home_defender_id;
         const opponent = players.find((p) => p.id === opponentId)!;
-        await client.query(`insert into public.elo_events(match_id,player_id,opponent_id,elo_before,performance_result_delta,challenge_gap_before,challenge_delta,total_requested_delta,actual_delta,elo_after)
-          values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`, [matchId, delta.playerId, opponentId, delta.eloBefore, delta.performanceResultDelta, Math.abs(delta.eloBefore - opponent.currentElo), delta.challengeDelta, delta.totalRequestedDelta, delta.actualDelta, delta.eloAfter]);
+        await client.query(`insert into public.elo_events(match_id,player_id,opponent_id,elo_before,performance_result_delta,challenge_gap_before,challenge_delta,total_requested_delta,actual_delta,elo_after,normalized_performance_delta)
+          values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`, [matchId, delta.playerId, opponentId, delta.eloBefore, delta.performanceResultDelta, Math.abs(delta.eloBefore - opponent.currentElo), delta.challengeDelta, delta.totalRequestedDelta, delta.actualDelta, delta.eloAfter, delta.normalizedPerformanceDelta]);
       }
       for (const delta of deltas) await client.query("update public.players set current_elo=$1 where id=$2", [delta.eloAfter, delta.playerId]);
     }
@@ -177,7 +177,7 @@ export async function getResultsScreen(actor: MatchActor, pool: MatchDatabase = 
   return transaction(pool, async (client) => {
     const stored=await requireActor(client,actor);
     if(!stored.is_admin)throw new MatchError(403,"Gestione risultati riservata all’arbitro Roberto.");
-    const roster=await client.query<PlayerRow>("select * from public.players order by animal");
+    const roster=await client.query<PlayerRow>(`${PLAYER_RATING_SELECT} order by p.animal`);
     const games=await client.query<MatchRow>("select * from public.matches where status='completed' order by history_order desc nulls last,completed_at desc,id");
     const goals=await client.query<{match_id:string;player_id:string;goals:number}>("select g.* from public.match_goals g join public.matches m on m.id=g.match_id where m.status='completed'");
     const scores=new Map<string,Record<string,number>>();
@@ -189,7 +189,7 @@ export async function getResultsScreen(actor: MatchActor, pool: MatchDatabase = 
 async function rebuildOfficialRatings(client:MatchClient) {
   const seasons=await client.query("select distinct season_id from public.matches where status='completed'");
   if((seasons.rowCount??0)>1)throw new MatchError(409,"Ricalcolo di più stagioni da configurare prima di modificare risultati.");
-  const roster=await client.query<PlayerRow>("select * from public.players order by id for update");
+  const roster=await client.query<PlayerRow>(`${PLAYER_RATING_SELECT} order by p.id for update of p`);
   const rows=await client.query<MatchRow & {history_order:number|null}>("select * from public.matches where status='completed'");
   const goals=await client.query<{match_id:string;player_id:string;goals:number}>("select * from public.match_goals");
   const scores=new Map<string,Record<string,number>>();
@@ -198,8 +198,8 @@ async function rebuildOfficialRatings(client:MatchClient) {
   const {recalculateHistory}=await import("../domain/history");
   const result=recalculateHistory(history,playersFromRows(roster.rows));
   await client.query("delete from public.elo_events");
-  for(const e of result.events)await client.query(`insert into public.elo_events(match_id,player_id,opponent_id,elo_before,performance_result_delta,challenge_gap_before,challenge_delta,total_requested_delta,actual_delta,elo_after)
-    values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,[e.matchId,e.playerId,e.opponentId,e.eloBefore,e.performanceResultDelta,e.challengeGapBefore,e.challengeDelta,e.totalRequestedDelta,e.actualDelta,e.eloAfter]);
+  for(const e of result.events)await client.query(`insert into public.elo_events(match_id,player_id,opponent_id,elo_before,performance_result_delta,challenge_gap_before,challenge_delta,total_requested_delta,actual_delta,elo_after,normalized_performance_delta)
+    values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,[e.matchId,e.playerId,e.opponentId,e.eloBefore,e.performanceResultDelta,e.challengeGapBefore,e.challengeDelta,e.totalRequestedDelta,e.actualDelta,e.eloAfter,e.normalizedPerformanceDelta]);
   for(const player of result.players)await client.query("update public.players set current_elo=$1 where id=$2",[player.currentElo,player.id]);
 }
 export async function correctResult(actor:MatchActor, matchId:string, correction:import("@/types/live-match").ResultCorrection, pool:MatchDatabase=database()):Promise<LiveMatch> {

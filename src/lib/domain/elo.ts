@@ -17,7 +17,7 @@ export function eloPerformanceResultDelta(input: EloInput): number {
   const performance =
     input.role === "striker"
       ? input.goalsScored * SUPERLEGA_ELO_CONFIG.strikerGoalBonus -
-        (input.goalsScored < 4 ? SUPERLEGA_ELO_CONFIG.strikerUnderFourPenalty : 0)
+        (input.goalsScored < SUPERLEGA_ELO_CONFIG.strikerGoalThreshold ? SUPERLEGA_ELO_CONFIG.strikerUnderThresholdPenalty : 0)
       : input.goalsScored * SUPERLEGA_ELO_CONFIG.defenderGoalBonus -
         input.teamGoalsConceded * SUPERLEGA_ELO_CONFIG.defenderConcededPenalty +
         (input.teamGoalsConceded < 4 ? SUPERLEGA_ELO_CONFIG.defenderUnderFourConcededBonus : 0);
@@ -37,6 +37,20 @@ export function roleChallengeDeltas(input: RoleChallengeInput): Record<string, n
 
 export function clampElo(value: number): number {
   return Math.max(SUPERLEGA_ELO_CONFIG.minimumElo, value);
+}
+
+export function newEntrantElo(players: Player[]): number {
+  const active = players.filter((p) => p.active);
+  return active.length ? clampElo(Math.min(...active.map((p) => p.currentElo)) - SUPERLEGA_ELO_CONFIG.newcomerOffset) : SUPERLEGA_ELO_CONFIG.baseElo;
+}
+
+/** Keep raw points for the next average; never average already averaged ratings. */
+export function applyMatchEloDelta(player: Player, delta: PlayerEloDelta): void {
+  player.initialElo ??= player.currentElo;
+  player.ratingMatches = (player.ratingMatches ?? 0) + 1;
+  player.ratingPerformanceTotal = (player.ratingPerformanceTotal ?? 0) + delta.performanceResultDelta;
+  player.ratingChallengeTotal = (player.ratingChallengeTotal ?? 0) + delta.challengeDelta;
+  player.currentElo = delta.eloAfter;
 }
 
 export function matchResultFromGoals(homeGoals: number, awayGoals: number): MatchResult {
@@ -113,13 +127,21 @@ export function computeMatchEloDeltas(match: MatchRecord, players: Player[]): Pl
     });
 
     const challengeDelta = challengeMap[playerId] ?? 0;
-    const totalRequestedDelta = performanceResultDelta + challengeDelta;
-    const eloAfter = clampElo(player.currentElo + totalRequestedDelta);
+    const count = player.ratingMatches ?? 0;
+    const performanceTotal = player.ratingPerformanceTotal ?? 0;
+    const challengeTotal = player.ratingChallengeTotal ?? 0;
+    const previousAverage = count ? performanceTotal / count : 0;
+    const nextAverage = (performanceTotal + performanceResultDelta) / (count + 1);
+    const initialElo = player.initialElo ?? (player.currentElo - previousAverage - challengeTotal);
+    const normalizedPerformanceDelta = nextAverage - previousAverage;
+    const totalRequestedDelta = normalizedPerformanceDelta + challengeDelta;
+    const eloAfter = clampElo(initialElo + nextAverage + challengeTotal + challengeDelta);
 
     return {
       playerId,
       eloBefore: player.currentElo,
       performanceResultDelta,
+      normalizedPerformanceDelta,
       challengeDelta,
       totalRequestedDelta,
       eloAfter,

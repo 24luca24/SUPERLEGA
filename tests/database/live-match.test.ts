@@ -25,7 +25,7 @@ beforeAll(async () => {
   sql = new PGlite();
   await sql.exec("create role anon; create role authenticated; create schema auth; create table auth.users(id uuid primary key); create function auth.uid() returns uuid language sql as 'select null::uuid';");
   for (const file of readdirSync("supabase/migrations").sort()) await sql.exec(readFileSync(`supabase/migrations/${file}`, "utf8").replace('create extension if not exists "pgcrypto";', ""));
-  for (const [index, id] of ids.entries()) await sql.query("insert into public.players(id,animal,city,display_name,role) values($1,$2,'C',$2,$3)", [id, `Player${index}`, index % 2 ? "defender" : "striker"]);
+  for (const [index, id] of ids.entries()) await sql.query("insert into public.players(id,animal,city,display_name,role,initial_elo) values($1,$2,'C',$2,$3,100)", [id, `Player${index}`, index % 2 ? "defender" : "striker"]);
   await sql.query("insert into public.users(id,legacy_name,username,player_id,password_hash,enabled,is_admin) values($1,'ARBITRO','ROBERTO',null,'test-hash',true,true),($2,'Other','Other',$3,'test-hash',true,false)", [owner.id, other.id, ids[2]]);
   await sql.query("insert into public.seasons(name,active) values('Test',true)");
 }, 20000);
@@ -33,6 +33,15 @@ beforeEach(async () => { await sql.exec("delete from public.result_changes; dele
 afterAll(async () => { await sql?.close(); });
 
 describe("partita live su PostgreSQL", () => {
+  it("assegna ai nuovi ingressi il minimo attivo meno 10 e conserva la precisione", async () => {
+    const entrant=randomUUID();
+    await sql.query("update public.players set current_elo=$1 where id=$2",[96.66666666666667,ids[0]]);
+    try {
+      const created=await sql.query<{initial_elo:string;current_elo:string}>("insert into public.players(id,animal,city,display_name,role) values($1,'NEW','TEST','NEW','striker') returning initial_elo,current_elo",[entrant]);
+      expect(Number(created.rows[0].initial_elo)).toBeCloseTo(86.66666666666667,10);
+      expect(created.rows[0].current_elo).toBe(created.rows[0].initial_elo);
+    } finally {await sql.query("delete from public.players where id=$1",[entrant]);}
+  });
   it("serves ten spectators with one consistent query each and checks stored permissions", async () => {
     const match = await createLiveMatch(owner, { id: randomUUID(), ...lineup }, pool);
     await changeLiveMatch(owner, match.id, goal(0), pool);

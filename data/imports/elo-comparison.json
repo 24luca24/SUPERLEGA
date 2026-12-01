@@ -4,120 +4,149 @@
   "minimumPythonEloSeen": 86.0,
   "differences": [
     "Il Python non implementa la sfida per ruolo della regola 8.",
-    "Il Python non applica il limite inferiore zero."
+    "Il Python originale non applica il limite inferiore zero.",
+    "Il nuovo regolamento usa medie per presenza, soglia attaccanti 5, risultato ±3 e bonus difesa 1."
   ],
   "players": [
-    {
-      "legacyName": "AIRAGHI",
-      "username": "GORILLA-CAPOBRANCO",
-      "role": "striker",
-      "currentElo": 189.5,
-      "pythonElo": 189.5,
-      "difference": 0.0
-    },
     {
       "legacyName": "VOLPARI",
       "username": "BISCIONE",
       "role": "striker",
-      "currentElo": 171,
+      "currentElo": 109.875,
       "pythonElo": 171.0,
-      "difference": 0.0
+      "difference": -61.125,
+      "matches": 8,
+      "normalizedReferenceElo": 109.875
     },
     {
-      "legacyName": "PETILLO",
-      "username": "SIRENA",
+      "legacyName": "AIRAGHI",
+      "username": "GORILLA-CAPOBRANCO",
       "role": "striker",
-      "currentElo": 165,
-      "pythonElo": 165.0,
-      "difference": 0.0
-    },
-    {
-      "legacyName": "CILIBERTO",
-      "username": "TIGRE",
-      "role": "striker",
-      "currentElo": 162,
-      "pythonElo": 162.0,
-      "difference": 0.0
+      "currentElo": 108.77272727272728,
+      "pythonElo": 189.5,
+      "difference": -80.72727272727272,
+      "matches": 11,
+      "normalizedReferenceElo": 108.77272727272727
     },
     {
       "legacyName": "BOTARELLI",
       "username": "CAVALLO",
       "role": "defender",
-      "currentElo": 154.8,
+      "currentElo": 107.9125,
       "pythonElo": 154.8,
-      "difference": 0.0
+      "difference": -46.8875,
+      "matches": 8,
+      "normalizedReferenceElo": 107.9125
+    },
+    {
+      "legacyName": "CILIBERTO",
+      "username": "TIGRE",
+      "role": "striker",
+      "currentElo": 106.15,
+      "pythonElo": 162.0,
+      "difference": -55.85,
+      "matches": 10,
+      "normalizedReferenceElo": 106.15
+    },
+    {
+      "legacyName": "PETILLO",
+      "username": "SIRENA",
+      "role": "striker",
+      "currentElo": 105.68181818181819,
+      "pythonElo": 165.0,
+      "difference": -59.31818181818181,
+      "matches": 11,
+      "normalizedReferenceElo": 105.68181818181819
     },
     {
       "legacyName": "CHIODINI",
       "username": "GORILLA-BRACCONIERE",
       "role": "defender",
-      "currentElo": 132.8,
+      "currentElo": 103.66363636363636,
       "pythonElo": 132.8,
-      "difference": 0.0
-    },
-    {
-      "legacyName": "TARENZI",
-      "username": "AQUILOTTO",
-      "role": "striker",
-      "currentElo": 128,
-      "pythonElo": 128.0,
-      "difference": 0.0
+      "difference": -29.13636363636364,
+      "matches": 11,
+      "normalizedReferenceElo": 103.66363636363636
     },
     {
       "legacyName": "BAGGETTO",
       "username": "CHIRURGO",
       "role": "defender",
-      "currentElo": 127.5,
+      "currentElo": 103.0625,
       "pythonElo": 127.5,
-      "difference": 0.0
+      "difference": -24.4375,
+      "matches": 8,
+      "normalizedReferenceElo": 103.0625
+    },
+    {
+      "legacyName": "TARENZI",
+      "username": "AQUILOTTO",
+      "role": "striker",
+      "currentElo": 102.9375,
+      "pythonElo": 128.0,
+      "difference": -25.0625,
+      "matches": 8,
+      "normalizedReferenceElo": 102.9375
     },
     {
       "legacyName": "TRENTADUE",
       "username": "GALLO",
       "role": "defender",
-      "currentElo": 115.5,
+      "currentElo": 101.31818181818181,
       "pythonElo": 115.5,
-      "difference": 0.0
+      "difference": -14.18181818181819,
+      "matches": 11,
+      "normalizedReferenceElo": 101.31818181818181
     },
     {
       "legacyName": "BOLGIANI",
       "username": "LEONESSA",
       "role": "defender",
-      "currentElo": 109.8,
+      "currentElo": 100.96666666666667,
       "pythonElo": 109.8,
-      "difference": 0.0
+      "difference": -8.83333333333333,
+      "matches": 6,
+      "normalizedReferenceElo": 100.96666666666667
     },
     {
       "legacyName": "TAGLIAFERRI",
       "username": "BLATTA",
       "role": "defender",
-      "currentElo": 107.7,
+      "currentElo": 100.82,
       "pythonElo": 107.7,
-      "difference": 0.0
+      "difference": -6.88,
+      "matches": 10,
+      "normalizedReferenceElo": 100.82
     },
     {
       "legacyName": "BRESCIANI",
       "username": "ORSO",
       "role": "striker",
-      "currentElo": 107.5,
+      "currentElo": 100.58333333333333,
       "pythonElo": 107.5,
-      "difference": 0.0
+      "difference": -6.91666666666667,
+      "matches": 6,
+      "normalizedReferenceElo": 100.58333333333333
     },
     {
       "legacyName": "ASTEGIANO",
       "username": "PANDA",
       "role": "striker",
-      "currentElo": 101.5,
+      "currentElo": 99.16666666666667,
       "pythonElo": 101.5,
-      "difference": 0.0
+      "difference": -2.33333333333333,
+      "matches": 6,
+      "normalizedReferenceElo": 99.16666666666667
     },
     {
       "legacyName": "DEIDIER",
       "username": "LUPO",
       "role": "defender",
-      "currentElo": 86,
+      "currentElo": 96.66666666666667,
       "pythonElo": 86.0,
-      "difference": 0.0
+      "difference": 10.66666666666667,
+      "matches": 6,
+      "normalizedReferenceElo": 96.66666666666667
     }
   ]
 }

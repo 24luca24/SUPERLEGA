@@ -45,6 +45,6 @@ export function RankingBarChart({ title, rows, minimum, maximum, unit }: Ranking
         </g>;
       })}
     </svg>
-    <figcaption className="mt-1 text-xs text-text-muted">{unit === "ELO" ? "ELO individuale · Linea tratteggiata: partenza a 100." : "Gol individuali nelle partite concluse."} Stessa scala nei due grafici.</figcaption>
+    <figcaption className="mt-1 text-xs text-text-muted">{unit === "ELO" ? "ELO individuale · Linea tratteggiata: base del roster originale a 100." : "Gol individuali nelle partite concluse."} Stessa scala nei due grafici.</figcaption>
   </figure>;
 }

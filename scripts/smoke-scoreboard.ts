@@ -4,6 +4,7 @@ import { PGlite } from "@electric-sql/pglite";
 import { readFileSync, readdirSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import assert from "node:assert/strict";
+import { recalculateHistory } from "../src/lib/domain/history";
 import { createLiveMatch, getMatchScreen, changeLiveMatch, correctResult, getResultsScreen, MatchError, type MatchClient, type MatchDatabase } from "../src/lib/server/match-store";
 import type { CreateLiveMatch, LiveMatchAction, MatchScreen, ResultScreen, ResultCorrection } from "../src/types/live-match";
 
@@ -48,7 +49,7 @@ async function main() {
     const realResults:ResultScreen=await resultsResponse.json();
     await sql.exec("create role anon; create role authenticated; create schema auth; create table auth.users(id uuid primary key); create function auth.uid() returns uuid language sql as 'select null::uuid';");
     for (const file of readdirSync("supabase/migrations").sort()) await sql.exec(readFileSync(`supabase/migrations/${file}`, "utf8").replace('create extension if not exists "pgcrypto";', ""));
-    for (const player of screen.players) await sql.query("insert into public.players(id,animal,city,display_name,role,current_elo) values($1,$2,$3,$4,$5,$6)", [player.id, player.animal, player.city, player.displayName, player.role, player.currentElo]);
+    for (const player of screen.players) await sql.query("insert into public.players(id,animal,city,display_name,role,current_elo,initial_elo) values($1,$2,$3,$4,$5,$6,$7)", [player.id, player.animal, player.city, player.displayName, player.role, player.currentElo, player.initialElo ?? 100]);
     const actor = { id: randomUUID(), is_admin: true };
     const observer={id:randomUUID(),is_admin:false};
     await sql.query("insert into public.users(id,legacy_name,username,player_id,password_hash,enabled,is_admin) values($1,'ARBITRO','ROBERTO',null,'test-hash',true,true),($2,'OBSERVER','OBSERVER',$3,'test-hash',true,false)",[actor.id,observer.id,screen.players[0].id]);
@@ -61,6 +62,10 @@ async function main() {
       for(const [id,goals] of Object.entries(game.goals))await sql.query("insert into public.match_goals(match_id,player_id,goals) values($1,$2,$3)",[game.id,id,goals]);
       await sql.exec("commit");
     }
+    const seedRatings = recalculateHistory(realResults.matches,screen.players);
+    for (const e of seedRatings.events) await sql.query(`insert into public.elo_events(match_id,player_id,opponent_id,elo_before,performance_result_delta,challenge_gap_before,challenge_delta,total_requested_delta,actual_delta,elo_after,normalized_performance_delta)
+      values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,[e.matchId,e.playerId,e.opponentId,e.eloBefore,e.performanceResultDelta,e.challengeGapBefore,e.challengeDelta,e.totalRequestedDelta,e.actualDelta,e.eloAfter,e.normalizedPerformanceDelta]);
+    for (const player of seedRatings.players) await sql.query("update public.players set current_elo=$1 where id=$2",[player.currentElo,player.id]);
     const client: MatchClient = { query: (async (statement: string, values?: unknown[]) => { const result = await sql.query(statement, values); return { ...result, rowCount: result.rows.length || result.affectedRows || 0 }; }) as MatchClient["query"], release() {} };
     const pool: MatchDatabase = { async connect() { return client; } };
     const page = await context.newPage();
@@ -159,7 +164,7 @@ async function main() {
     await page.getByRole("button", { name: "Conferma risultato", exact: true }).click();
     await page.getByRole("heading", { name: "Risultato salvato", exact: true }).waitFor();
     const totals = await sql.query<{ games: number; events: number }>("select (select count(*)::int from public.matches where status='completed') games,(select count(*)::int from public.elo_events) events");
-    assert.deepEqual(totals.rows[0], { games: realResults.matches.length+1, events: 4 });
+    assert.deepEqual(totals.rows[0], { games: realResults.matches.length+1, events: seedRatings.events.length+4 });
     await page.getByRole("button", { name: "Nuova partita", exact: true }).click();
     await page.getByRole("button", { name: "Crea partita", exact: true }).waitFor();
     assert.equal(await page.locator("main select").count(), 0);

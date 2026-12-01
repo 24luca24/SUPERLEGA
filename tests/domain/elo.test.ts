@@ -4,7 +4,13 @@ import { SUPERLEGA_ELO_CONFIG } from "@/lib/domain/trophies";
 import type { MatchRecord, Player } from "@/types/domain";
 
 describe("eloPerformanceResultDelta", () => {
-  it("caso 1: attaccante 3 gol e vittoria = +4.5", () => {
+  it("applica il malus a 4 gol ma non a 5 e il bonus difesa solo sotto 4 subiti", () => {
+    expect(eloPerformanceResultDelta({role:"striker",goalsScored:4,teamGoalsConceded:0,result:"win"})).toBe(6.5);
+    expect(eloPerformanceResultDelta({role:"striker",goalsScored:5,teamGoalsConceded:0,result:"win"})).toBe(8);
+    expect(eloPerformanceResultDelta({role:"defender",goalsScored:0,teamGoalsConceded:3,result:"loss"})).toBeCloseTo(-2.9,10);
+    expect(eloPerformanceResultDelta({role:"defender",goalsScored:0,teamGoalsConceded:4,result:"loss"})).toBeCloseTo(-4.2,10);
+  });
+  it("caso 1: attaccante 3 gol e vittoria = +5.5", () => {
     const delta = eloPerformanceResultDelta({
       role: "striker",
       goalsScored: 3,
@@ -12,10 +18,10 @@ describe("eloPerformanceResultDelta", () => {
       result: "win",
     });
 
-    expect(delta).toBe(4.5);
+    expect(delta).toBe(5.5);
   });
 
-  it("caso 2: attaccante 4 gol e sconfitta = +2", () => {
+  it("caso 2: attaccante 4 gol e sconfitta = +0.5", () => {
     const delta = eloPerformanceResultDelta({
       role: "striker",
       goalsScored: 4,
@@ -23,10 +29,10 @@ describe("eloPerformanceResultDelta", () => {
       result: "loss",
     });
 
-    expect(delta).toBe(2);
+    expect(delta).toBe(0.5);
   });
 
-  it("caso 3: difensore 1 gol, 3 subiti, vince = +3.6", () => {
+  it("caso 3: difensore 1 gol, 3 subiti, vince = +5.1", () => {
     const delta = eloPerformanceResultDelta({
       role: "defender",
       goalsScored: 1,
@@ -34,10 +40,10 @@ describe("eloPerformanceResultDelta", () => {
       result: "win",
     });
 
-    expect(delta).toBeCloseTo(3.6, 6);
+    expect(delta).toBeCloseTo(5.1, 6);
   });
 
-  it("caso 4: difensore 0 gol, 4 subiti, perde = -3.2", () => {
+  it("caso 4: difensore 0 gol, 4 subiti, perde = -4.2", () => {
     const delta = eloPerformanceResultDelta({
       role: "defender",
       goalsScored: 0,
@@ -45,7 +51,7 @@ describe("eloPerformanceResultDelta", () => {
       result: "loss",
     });
 
-    expect(delta).toBeCloseTo(-3.2, 6);
+    expect(delta).toBeCloseTo(-4.2, 6);
   });
 });
 
@@ -74,8 +80,8 @@ describe("computeMatchEloDeltas", () => {
     const aD = deltas.find((d) => d.playerId === "aD");
     const bD = deltas.find((d) => d.playerId === "bD");
 
-    expect(aD?.performanceResultDelta).toBeCloseTo(4.8, 6);
-    expect(bD?.performanceResultDelta).toBeCloseTo(-1.8, 6);
+    expect(aD?.performanceResultDelta).toBeCloseTo(5.8, 6);
+    expect(bD?.performanceResultDelta).toBeCloseTo(-2.8, 6);
   });
 
   it("rifiuta una partita ufficiale in pareggio 0-0", () => {

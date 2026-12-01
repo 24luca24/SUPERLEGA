@@ -18,13 +18,19 @@ Next.js, React e TypeScript per il torneo aziendale di calciobalilla. PostgreSQL
 
 ## Regole ELO e dati iniziali
 
-Un unico ELO individuale, iniziale 100, minimo zero. Il file Excel contiene 14 giocatori, 30 risultati completi e 10 incontri senza gol. Le 40 righe originali sono archiviate; i 10 incontri incompleti non sono ufficiali.
+Un unico ELO individuale, minimo zero. Il roster originale ha base 100. Il rating è `max(0, base_iniziale + somma_punti_prestazione_e_risultato / partite_concluse + somma_scambi_sfida)`, con media zero per chi non ha ancora giocato. La media si aggiorna dopo ogni partita, senza arrotondamenti intermedi. Il file Excel contiene 14 giocatori, 30 risultati completi e 10 incontri senza gol. Le 40 righe originali sono archiviate; i 10 incontri incompleti non sono ufficiali.
 
-**Storico Excel (`baseline`)**: costruisce la base ELO con prestazione e risultato, senza scambi sfida. L’ordine delle righe è stato confermato dal proprietario; non sono inventate date storiche.
+Attaccanti: +1 per gol e −0,5 sotto 5 gol. Difensori: +2 per gol, −0,3 per gol subito dalla squadra e +1 sotto 4 subiti. Vittoria +3, sconfitta −3 per entrambi i ruoli. Ogni giocatore viene normalizzato per le proprie presenze concluse.
 
-**Nuove partite (`standard`)**: ereditano la base e aggiungono le sfide ±5/10/20 fra avversari dello stesso ruolo, usando gli ELO pre-partita. Ogni conferma riceve un ordine successivo allo storico. Modifiche ed eliminazioni ricalcolano tutta la sequenza.
+**Storico Excel (`baseline`)**: contribuisce alla media con prestazione e risultato, senza scambi sfida. L’ordine delle righe è stato confermato dal proprietario; non sono inventate date storiche.
+
+**Nuove partite (`standard`)**: aggiornano la stessa media e aggiungono separatamente le sfide ±5/10/20 fra avversari dello stesso ruolo, usando gli ELO pre-partita. Ogni conferma riceve un ordine successivo allo storico. Modifiche ed eliminazioni ricalcolano tutta la sequenza.
+
+I nuovi ingressi partono dall’ELO attivo più basso meno 10 (con minimo zero); la base viene fissata all’inserimento da un trigger DB e mantenuta nei successivi ricalcoli. Questo non abilita registrazioni pubbliche: restano gli account ammessi dall’organizzatore.
 
 CAPOBRANCO/AIRAGHI è attaccante; BRACCONIERE/CHIODINI è difensore. Questa correzione del proprietario prevale sulla nota DIF presente nell’Excel originale. I gol rimangono attribuiti alle stesse persone.
+
+La migrazione `2026120101_normalized_elo.sql` aggiunge base iniziale, delta normalizzato e aggregati derivati dal registro eventi; conserva la precisione numerica. `npm run db:recalculate` salva un backup in `elo_recalculation_backups`, sostituisce gli eventi e aggiorna i rating in una sola transazione con lock, senza modificare partite, gol o accessi.
 
 ## Logica del generatore
 

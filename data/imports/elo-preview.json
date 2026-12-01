@@ -1,5 +1,5 @@
 {
-  "ratingPolicy": "Excel: prestazione e risultato, senza sfida; nuove partite: regolamento completo",
+  "ratingPolicy": "Base 100 + media prestazione/risultato sulle partite concluse + sfide cumulative delle sole nuove partite",
   "sourceSha256": "8c0ec5bf3295d79c793f25b65eb611fc58db6a2103de41628c731b8c71e686e2",
   "ordering": "Ordine delle righe confermato dal proprietario",
   "completedMatches": 30,
@@ -7,88 +7,116 @@
   "events": 120,
   "players": [
     {
-      "legacyName": "AIRAGHI",
-      "username": "GORILLA-CAPOBRANCO",
-      "role": "striker",
-      "elo": 189.5
-    },
-    {
       "legacyName": "VOLPARI",
       "username": "BISCIONE",
       "role": "striker",
-      "elo": 171
+      "elo": 109.875,
+      "matches": 8,
+      "performanceTotal": 79
     },
     {
-      "legacyName": "PETILLO",
-      "username": "SIRENA",
+      "legacyName": "AIRAGHI",
+      "username": "GORILLA-CAPOBRANCO",
       "role": "striker",
-      "elo": 165
-    },
-    {
-      "legacyName": "CILIBERTO",
-      "username": "TIGRE",
-      "role": "striker",
-      "elo": 162
+      "elo": 108.77272727272728,
+      "matches": 11,
+      "performanceTotal": 96.5
     },
     {
       "legacyName": "BOTARELLI",
       "username": "CAVALLO",
       "role": "defender",
-      "elo": 154.8
+      "elo": 107.9125,
+      "matches": 8,
+      "performanceTotal": 63.300000000000004
+    },
+    {
+      "legacyName": "CILIBERTO",
+      "username": "TIGRE",
+      "role": "striker",
+      "elo": 106.15,
+      "matches": 10,
+      "performanceTotal": 61.5
+    },
+    {
+      "legacyName": "PETILLO",
+      "username": "SIRENA",
+      "role": "striker",
+      "elo": 105.68181818181819,
+      "matches": 11,
+      "performanceTotal": 62.5
     },
     {
       "legacyName": "CHIODINI",
       "username": "GORILLA-BRACCONIERE",
       "role": "defender",
-      "elo": 132.8
-    },
-    {
-      "legacyName": "TARENZI",
-      "username": "AQUILOTTO",
-      "role": "striker",
-      "elo": 128
+      "elo": 103.66363636363636,
+      "matches": 11,
+      "performanceTotal": 40.3
     },
     {
       "legacyName": "BAGGETTO",
       "username": "CHIRURGO",
       "role": "defender",
-      "elo": 127.5
+      "elo": 103.0625,
+      "matches": 8,
+      "performanceTotal": 24.5
+    },
+    {
+      "legacyName": "TARENZI",
+      "username": "AQUILOTTO",
+      "role": "striker",
+      "elo": 102.9375,
+      "matches": 8,
+      "performanceTotal": 23.5
     },
     {
       "legacyName": "TRENTADUE",
       "username": "GALLO",
       "role": "defender",
-      "elo": 115.5
+      "elo": 101.31818181818181,
+      "matches": 11,
+      "performanceTotal": 14.5
     },
     {
       "legacyName": "BOLGIANI",
       "username": "LEONESSA",
       "role": "defender",
-      "elo": 109.8
+      "elo": 100.96666666666667,
+      "matches": 6,
+      "performanceTotal": 5.8
     },
     {
       "legacyName": "TAGLIAFERRI",
       "username": "BLATTA",
       "role": "defender",
-      "elo": 107.7
+      "elo": 100.82,
+      "matches": 10,
+      "performanceTotal": 8.2
     },
     {
       "legacyName": "BRESCIANI",
       "username": "ORSO",
       "role": "striker",
-      "elo": 107.5
+      "elo": 100.58333333333333,
+      "matches": 6,
+      "performanceTotal": 3.5
     },
     {
       "legacyName": "ASTEGIANO",
       "username": "PANDA",
       "role": "striker",
-      "elo": 101.5
+      "elo": 99.16666666666667,
+      "matches": 6,
+      "performanceTotal": -5
     },
     {
       "legacyName": "DEIDIER",
       "username": "LUPO",
       "role": "defender",
-      "elo": 86
+      "elo": 96.66666666666667,
+      "matches": 6,
+      "performanceTotal": -20
     }
   ]
 }

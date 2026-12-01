@@ -25,7 +25,7 @@ async function main() {
     await client.query("begin");
     await client.query("select pg_advisory_xact_lock(731809)");
     const ids = Array.from({ length: 4 }, () => randomUUID());
-    for (const [index, id] of ids.entries()) await client.query("insert into public.players(id,animal,city,display_name,role) values($1,$2,'VERIFICA',$2,$3)", [id, `VERIFICA-${id}`, index % 2 ? "defender" : "striker"]);
+    for (const [index, id] of ids.entries()) await client.query("insert into public.players(id,animal,city,display_name,role,initial_elo) values($1,$2,'VERIFICA',$2,$3,100)", [id, `VERIFICA-${id}`, index % 2 ? "defender" : "striker"]);
     const referee=await client.query("select id from public.users where username_norm='roberto' and is_admin and enabled");
     if(!referee.rows[0])throw new Error("Arbitro non configurato.");
     const actor = { id:referee.rows[0].id,is_admin:true };

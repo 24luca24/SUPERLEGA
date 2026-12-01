@@ -12,6 +12,10 @@ export interface Player {
   role: Role;
   active: boolean;
   currentElo: number;
+  initialElo?: number;
+  ratingMatches?: number;
+  ratingPerformanceTotal?: number;
+  ratingChallengeTotal?: number;
 }
 
 export interface TeamLineup {
@@ -58,6 +62,7 @@ export interface PlayerEloDelta {
   playerId: string;
   eloBefore: number;
   performanceResultDelta: number;
+  normalizedPerformanceDelta: number;
   challengeDelta: number;
   totalRequestedDelta: number;
   eloAfter: number;
