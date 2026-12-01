@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import {CreateUsers} from "@/components/referee/create-users";
 import { usePathname } from "next/navigation";
 import { GalleryHorizontal, ListOrdered, LogOut, Shield, Swords, Trophy } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
@@ -55,6 +56,7 @@ export function MainShell({ children }: { children: ReactNode }) {
             );
           })}
         </nav>
+        {isReferee && <CreateUsers/>}
       </aside>
       <div ref={contentRef} className="superlega-content min-w-0 space-y-4">
         <header className="panel flex items-center justify-between p-4">
@@ -81,7 +83,7 @@ export function MainShell({ children }: { children: ReactNode }) {
               key={link.href}
               prefetch={false}
               href={link.href}
-              className={`flex min-w-0 flex-1 flex-col items-center rounded-lg px-1 py-2 text-[11px] ${
+              className={`flex min-w-0 flex-1 flex-col items-center rounded-lg px-1 py-2 ${isReferee ? "text-[10px]" : "text-[11px]"} ${
                 active ? "bg-accent text-white" : "text-text-muted"
               }`}
             >
@@ -90,6 +92,7 @@ export function MainShell({ children }: { children: ReactNode }) {
             </Link>
           );
         })}
+        {isReferee && <CreateUsers mobile/>}
       </nav>
     </div>
   );

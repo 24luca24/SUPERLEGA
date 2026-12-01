@@ -28,7 +28,8 @@
     "storage:verify": "node --env-file-if-exists=.env --env-file-if-exists=.env.local --import tsx scripts/verify-s3.ts",
     "test:lan": "node --env-file-if-exists=.env --env-file-if-exists=.env.local --import tsx scripts/smoke-lan.ts",
     "icons:generate": "node scripts/generate-app-icons.mjs",
-    "test:gallery": "node --conditions=react-server --env-file-if-exists=.env --env-file-if-exists=.env.local --import tsx scripts/smoke-gallery.ts"
+    "test:gallery": "node --conditions=react-server --env-file-if-exists=.env --env-file-if-exists=.env.local --import tsx scripts/smoke-gallery.ts",
+    "test:accounts": "node --conditions=react-server --env-file-if-exists=.env --env-file-if-exists=.env.local --import tsx scripts/smoke-accounts.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1171.0",
