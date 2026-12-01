@@ -14,7 +14,7 @@ Next.js, React e TypeScript per il torneo aziendale di calciobalilla. PostgreSQL
 - Classifiche e grafici ELO/gol leggono i dati reali. I punti coppia sono 3 per vittoria, 0 per sconfitta; nessun pareggio.
 - `/generatore` usa roster ed ELO reali, checkbox presenze, seleziona tutti/azzera, rigenerazione e avvio del live riservato all’arbitro.
 - Foto profilo su bucket privato S3. Upload JPG/PNG/WebP con controllo della firma e limite configurabile fino a 4 MiB. Lettura con URL firmato di 5 minuti.
-- **La pagina galleria è ancora dimostrativa**: l’attivazione dello storage delle foto profilo non implementa automaticamente l’album.
+- La galleria permette a ogni account abilitato di pubblicare foto JPG/PNG/WebP di massimo 1 MB con titolo (100 caratteri) e descrizione (1000 caratteri). Il pulsante + apre il modulo; autore e data sono assegnati dal server. Foto nel bucket privato, contenuti nel DB; lettura e upload richiedono una sessione valida. I controlli di dimensione/formato avvengono anche sul server e un errore DB rimuove il file appena caricato.
 
 ## Regole ELO e dati iniziali
 
@@ -136,7 +136,7 @@ Collegare il repository come progetto Next.js, usare una versione Node LTS suppo
 
 Verificare sull’URL pubblicato login, cookie dopo refresh, generatore e avvio partita da Roberto, osservazione da un giocatore e upload foto. Conservare separatamente Excel, credenziali locali e un backup PostgreSQL prima di importazioni o correzioni importanti.
 
-Restano da completare la **galleria** e l’eventuale gestione delle stagioni. Il dominio personalizzato è facoltativo. Limiti di backup/connessioni/storage dipendono dal piano del provider.
+Resta da completare l’eventuale gestione delle stagioni. Il dominio personalizzato è facoltativo. Limiti di backup/connessioni/storage dipendono dal piano del provider.
 
 ## Accesso dalla rete locale
 
@@ -163,3 +163,5 @@ Usare l’URL pubblico HTTPS dopo il deploy Vercel per l’installazione definit
 Il pool applicativo usa al massimo 2 connessioni per istanza, chiude quelle inattive dopo 5 secondi e integra `attachDatabasePool` di Vercel. In produzione Vercel, gli endpoint Supabase condivisi `*.pooler.supabase.com:5432` passano automaticamente alla modalità transazione sulla porta 6543; gli script locali conservano la connessione configurata. Nessuno statement preparato nominato o lock di sessione viene usato. `vercel.json` colloca le funzioni a Dublino, vicino al progetto Supabase attuale (`eu-west-1`).
 
 Ogni lettura live usa una singola query con snapshot coerente e autorizzazioni rilette dal database. Il client aggiorna dopo il completamento della richiesta precedente, sospende le letture a pagina nascosta e durante le scritture, applica timeout e attesa crescente dopo errori, mostrando la riconnessione automatica. Anche le finestre dell’arbitro si sincronizzano senza sovrascrivere un’azione appena salvata con una risposta precedente. Gli errori delle connessioni inattive vengono gestiti; i log contengono codici di errore, senza credenziali.
+
+`npm run test:gallery` verifica un upload mobile reale, persistenza dopo refresh, accesso autenticato e rifiuto di file oltre 1 MB; infine elimina esclusivamente la propria foto temporanea da DB e storage. Richiede il server locale sulla porta 3100 o `SMOKE_ORIGIN` impostato. La galleria usa il prefisso S3 `gallery/`, incluso nel modello di policy runtime AWS.

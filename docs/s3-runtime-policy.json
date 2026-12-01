@@ -4,7 +4,10 @@
     {
       "Effect": "Allow",
       "Action": ["s3:PutObject", "s3:GetObject", "s3:DeleteObject"],
-      "Resource": "arn:aws:s3:::REPLACE_WITH_BUCKET_NAME/avatars/*"
+      "Resource": [
+        "arn:aws:s3:::REPLACE_WITH_BUCKET_NAME/avatars/*",
+        "arn:aws:s3:::REPLACE_WITH_BUCKET_NAME/gallery/*"
+      ]
     }
   ]
 }
