@@ -82,7 +82,7 @@ body {
   height: calc(100dvh - env(safe-area-inset-top, 0px));
   grid-template-rows: minmax(0, 1fr) auto;
   overflow: hidden;
-  padding-bottom: calc(1rem + env(safe-area-inset-bottom, 0px));
+  padding-bottom: 0;
 }
 
 .superlega-content {
@@ -94,6 +94,10 @@ body {
 
 .superlega-mobile-nav {
   background-color: var(--panel);
+  margin-inline: -1rem;
+  padding-bottom: max(0.5rem, env(safe-area-inset-bottom, 0px));
+  border-radius: 16px 16px 0 0;
+  border-bottom: 0;
 }
 
 @media (min-width: 48rem) {
