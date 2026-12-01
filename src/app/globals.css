@@ -79,15 +79,31 @@ body {
 }
 
 .superlega-shell {
-  padding-bottom: calc(6rem + env(safe-area-inset-bottom, 0px));
+  height: calc(100dvh - env(safe-area-inset-top, 0px));
+  grid-template-rows: minmax(0, 1fr) auto;
+  overflow: hidden;
+  padding-bottom: calc(1rem + env(safe-area-inset-bottom, 0px));
+}
+
+.superlega-content {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  scroll-padding-block: 1rem;
 }
 
 .superlega-mobile-nav {
-  bottom: calc(0.75rem + env(safe-area-inset-bottom, 0px));
-  left: calc(0.75rem + env(safe-area-inset-left, 0px));
-  right: calc(0.75rem + env(safe-area-inset-right, 0px));
+  background-color: var(--panel);
 }
 
 @media (min-width: 48rem) {
-  .superlega-shell { padding-bottom: 1rem; }
+  .superlega-shell {
+    height: auto;
+    min-height: calc(100dvh - env(safe-area-inset-top, 0px));
+    grid-template-rows: auto;
+    overflow: visible;
+    padding-bottom: 1rem;
+  }
+
+  .superlega-content { overflow: visible; }
 }
