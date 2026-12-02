@@ -18,13 +18,23 @@ Next.js, React e TypeScript per il torneo aziendale di calciobalilla. PostgreSQL
 
 ## Regole ELO e dati iniziali
 
-Un unico ELO individuale, minimo zero. Il roster originale ha base 100. Il rating è `max(0, base_iniziale + somma_punti_prestazione_e_risultato / partite_concluse + somma_scambi_sfida)`, con media zero per chi non ha ancora giocato. La media si aggiorna dopo ogni partita, senza arrotondamenti intermedi. Il file Excel contiene 14 giocatori, 30 risultati completi e 10 incontri senza gol. Le 40 righe originali sono archiviate; i 10 incontri incompleti non sono ufficiali.
+Un unico ELO individuale, minimo zero. Il roster originale ha base 100. Il rating è `max(0, base_iniziale + 4 * somma_punti_prestazione_e_risultato / partite_concluse + somma_scambi_sfida)`, con media zero per chi non ha ancora giocato. La media si aggiorna dopo ogni partita, senza arrotondamenti intermedi. Il file Excel contiene 14 giocatori, 30 risultati completi e 10 incontri senza gol. Le 40 righe originali sono archiviate; i 10 incontri incompleti non sono ufficiali.
 
-Attaccanti: +1 per gol e −0,5 sotto 5 gol. Difensori: +2 per gol, −0,3 per gol subito dalla squadra e +1 sotto 4 subiti. Vittoria +3, sconfitta −3 per entrambi i ruoli. Ogni giocatore viene normalizzato per le proprie presenze concluse.
+Attaccanti: +1 per gol e −0,5 sotto 5 gol. Difensori: +2 per gol, −0,3 per gol subito dalla squadra e +1 sotto 4 subiti. Vittoria +3, sconfitta −3 per entrambi i ruoli. Ogni giocatore viene normalizzato per le proprie presenze concluse; la media viene moltiplicata per 4. Il saldo sfide non è normalizzato né moltiplicato. La variazione totale include entrambe le componenti: vincere non garantisce da solo un aumento del rating.
 
 **Storico Excel (`baseline`)**: contribuisce alla media con prestazione e risultato, senza scambi sfida. L’ordine delle righe è stato confermato dal proprietario; non sono inventate date storiche.
 
-**Nuove partite (`standard`)**: aggiornano la stessa media e aggiungono separatamente le sfide ±5/10/20 fra avversari dello stesso ruolo, usando gli ELO pre-partita. Ogni conferma riceve un ordine successivo allo storico. Modifiche ed eliminazioni ricalcolano tutta la sequenza.
+**Nuove partite (`standard`)**: aggiornano la stessa media ×4 e aggiungono separatamente le sfide tra coppie. La forza di ogni coppia è la media dei due ELO prima della partita. La differenza assoluta tra le medie determina la fascia; entro 10 compresi le coppie sono alla pari. Ciascun vincitore riceve lo stesso bonus, ciascun perdente perde lo stesso importo.
+
+| Differenza tra medie ELO | Favorita vince | Favorita perde | Sfavorita vince | Sfavorita perde |
+|---|---:|---:|---:|---:|
+| Da 0 a 10 compresi: pari | +8 | −8 | +8 | −8 |
+| Oltre 10, fino a 20 | +6 | −10 | +10 | −6 |
+| Oltre 20, fino a 30 | +4 | −12 | +12 | −4 |
+| Oltre 30, fino a 40 | +2 | −14 | +14 | −2 |
+| Oltre 40 | +1 | −15 | +15 | −1 |
+
+Ogni conferma riceve un ordine successivo allo storico. Modifiche ed eliminazioni ricalcolano tutta la sequenza. `challenge_gap_before` registra la differenza tra medie delle coppie; `opponent_id` conserva il riferimento all’avversario dello stesso ruolo, senza determinare il bonus. I punti prestazione nel registro restano grezzi; `normalized_performance_delta` include il fattore 4. La tabella nell’app usa la stessa configurazione dell’algoritmo.
 
 I nuovi ingressi partono dall’ELO attivo più basso meno 10 (con minimo zero); la base viene fissata all’inserimento da un trigger DB e mantenuta nei successivi ricalcoli. Questo non abilita registrazioni pubbliche: restano gli account ammessi dall’organizzatore.
 

@@ -9,7 +9,7 @@ describe("ricostruzione ELO", () => {
     const one=recalculateHistory([b,a],players), two=recalculateHistory([a,b],players);
     expect(one).toEqual(two);
     expect(one.events).toHaveLength(8);
-    expect(one.events.slice(0,4).every((e)=>e.eloBefore===100 && Math.abs(e.challengeDelta)===5)).toBe(true);
+    expect(one.events.slice(0,4).every((e)=>e.eloBefore===100 && Math.abs(e.challengeDelta)===8)).toBe(true);
     expect(players.every((p)=>p.currentElo===999)).toBe(true);
   });
   it("ricalcola le partite successive dopo correzione o eliminazione", () => {

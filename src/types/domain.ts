@@ -51,13 +51,6 @@ export interface EloInput {
   result: MatchResult;
 }
 
-export interface RoleChallengeInput {
-  winnerRolePlayerId: string;
-  loserRolePlayerId: string;
-  winnerEloBefore: number;
-  loserEloBefore: number;
-}
-
 export interface PlayerEloDelta {
   playerId: string;
   eloBefore: number;

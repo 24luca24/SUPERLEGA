@@ -1,5 +1,5 @@
 import { SUPERLEGA_ELO_CONFIG, challengePointsFromGap } from "./trophies";
-import type { EloInput, MatchRecord, MatchResult, Player, PlayerEloDelta, RoleChallengeInput } from "@/types/domain";
+import type { EloInput, MatchRecord, MatchResult, Player, PlayerEloDelta } from "@/types/domain";
 
 function outcomeDelta(result: MatchResult): number {
   if (result === "win") {
@@ -25,14 +25,16 @@ export function eloPerformanceResultDelta(input: EloInput): number {
   return performance + outcomeDelta(input.result);
 }
 
-export function roleChallengeDeltas(input: RoleChallengeInput): Record<string, number> {
-  const gap = Math.abs(input.winnerEloBefore - input.loserEloBefore);
-  const points = challengePointsFromGap(gap);
-
-  return {
-    [input.winnerRolePlayerId]: points,
-    [input.loserRolePlayerId]: -points,
+/** Signed home advantage, computed from both lineups before any rating changes. */
+export function teamEloDifference(match: MatchRecord, players: Player[]): number {
+  const byId = new Map(players.map((player) => [player.id, player]));
+  const rating = (id: string) => {
+    const player = byId.get(id);
+    if (!player) throw new Error(`Giocatore non trovato: ${id}`);
+    return player.currentElo;
   };
+  return (rating(match.home.strikerId) + rating(match.home.defenderId)) / 2
+    - (rating(match.away.strikerId) + rating(match.away.defenderId)) / 2;
 }
 
 export function clampElo(value: number): number {
@@ -76,34 +78,9 @@ export function computeMatchEloDeltas(match: MatchRecord, players: Player[]): Pl
   const homeResult = matchResultFromGoals(homeGoals, awayGoals);
   const awayResult = matchResultFromGoals(awayGoals, homeGoals);
 
-  const challengeMap: Record<string, number> = {
-    [match.home.strikerId]: 0,
-    [match.home.defenderId]: 0,
-    [match.away.strikerId]: 0,
-    [match.away.defenderId]: 0,
-  };
-
-  if (match.ratingPolicy !== "baseline") {
-    const homeWin = homeResult === "win";
-
-    const strikerChallenge = roleChallengeDeltas({
-      winnerRolePlayerId: homeWin ? match.home.strikerId : match.away.strikerId,
-      loserRolePlayerId: homeWin ? match.away.strikerId : match.home.strikerId,
-      winnerEloBefore: byId.get(homeWin ? match.home.strikerId : match.away.strikerId)?.currentElo ?? 0,
-      loserEloBefore: byId.get(homeWin ? match.away.strikerId : match.home.strikerId)?.currentElo ?? 0,
-    });
-
-    const defenderChallenge = roleChallengeDeltas({
-      winnerRolePlayerId: homeWin ? match.home.defenderId : match.away.defenderId,
-      loserRolePlayerId: homeWin ? match.away.defenderId : match.home.defenderId,
-      winnerEloBefore: byId.get(homeWin ? match.home.defenderId : match.away.defenderId)?.currentElo ?? 0,
-      loserEloBefore: byId.get(homeWin ? match.away.defenderId : match.home.defenderId)?.currentElo ?? 0,
-    });
-
-    Object.entries({ ...strikerChallenge, ...defenderChallenge }).forEach(([playerId, delta]) => {
-      challengeMap[playerId] = delta;
-    });
-  }
+  const homeAdvantage = teamEloDifference(match, players);
+  const challengePoints = match.ratingPolicy === "baseline" ? 0
+    : challengePointsFromGap(homeResult === "win" ? homeAdvantage : -homeAdvantage);
 
   const allIds = [...homeIds, ...awayIds];
 
@@ -126,16 +103,17 @@ export function computeMatchEloDeltas(match: MatchRecord, players: Player[]): Pl
       result,
     });
 
-    const challengeDelta = challengeMap[playerId] ?? 0;
+    const challengeDelta = result === "win" ? challengePoints : -challengePoints;
     const count = player.ratingMatches ?? 0;
     const performanceTotal = player.ratingPerformanceTotal ?? 0;
     const challengeTotal = player.ratingChallengeTotal ?? 0;
     const previousAverage = count ? performanceTotal / count : 0;
     const nextAverage = (performanceTotal + performanceResultDelta) / (count + 1);
-    const initialElo = player.initialElo ?? (player.currentElo - previousAverage - challengeTotal);
-    const normalizedPerformanceDelta = nextAverage - previousAverage;
+    const multiplier = SUPERLEGA_ELO_CONFIG.performanceMultiplier;
+    const initialElo = player.initialElo ?? (player.currentElo - multiplier * previousAverage - challengeTotal);
+    const normalizedPerformanceDelta = multiplier * (nextAverage - previousAverage);
     const totalRequestedDelta = normalizedPerformanceDelta + challengeDelta;
-    const eloAfter = clampElo(initialElo + nextAverage + challengeTotal + challengeDelta);
+    const eloAfter = clampElo(initialElo + multiplier * nextAverage + challengeTotal + challengeDelta);
 
     return {
       playerId,

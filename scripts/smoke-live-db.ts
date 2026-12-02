@@ -42,7 +42,7 @@ async function main() {
     const finalize = { kind: "finalize" as const, mutationId: randomUUID(), version: game.version };
     game = await changeLiveMatch(actor, game.id, finalize, store);
     assert.equal(game.status, "completed"); assert.equal(game.eloDeltas.length, 4);
-    assert(game.eloDeltas.every((e) => Math.abs(e.challengeDelta) === 5));
+    assert(game.eloDeltas.every((e) => Math.abs(e.challengeDelta) === 8));
     const repeated = await changeLiveMatch(actor, game.id, finalize, store);
     assert.deepEqual(repeated.eloDeltas, game.eloDeltas);
     assert.equal((await client.query("select count(*)::int total from public.elo_events where match_id=$1", [game.id])).rows[0].total, 4);

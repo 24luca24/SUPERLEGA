@@ -1,4 +1,4 @@
-import { applyMatchEloDelta, computeMatchEloDeltas } from "./elo";
+import { applyMatchEloDelta, computeMatchEloDeltas, teamEloDifference } from "./elo";
 import { SUPERLEGA_ELO_CONFIG } from "./trophies";
 import type { MatchRecord, Player, PlayerEloDelta } from "@/types/domain";
 
@@ -41,13 +41,13 @@ export function recalculateHistory(matches: HistoricalMatch[], roster: Player[])
   const events: HistoricalEvent[] = [];
   for (const match of official) {
     const deltas = computeMatchEloDeltas(match, players);
+    const challengeGapBefore = Math.abs(teamEloDifference(match, players));
     // Snapshot all opponents before updating any of the four ratings.
     for (const delta of deltas) {
       const opponentId = delta.playerId === match.home.strikerId ? match.away.strikerId
         : delta.playerId === match.away.strikerId ? match.home.strikerId
           : delta.playerId === match.home.defenderId ? match.away.defenderId : match.home.defenderId;
-      const opponent = players.find((p) => p.id === opponentId)!;
-      events.push({ ...delta, matchId: match.id, opponentId, challengeGapBefore: Math.abs(delta.eloBefore - opponent.currentElo) });
+      events.push({ ...delta, matchId: match.id, opponentId, challengeGapBefore });
     }
     for (const delta of deltas) applyMatchEloDelta(players.find((p) => p.id === delta.playerId)!, delta);
   }

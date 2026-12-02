@@ -2,7 +2,7 @@ import "server-only";
 import type { PoolClient } from "pg";
 import { database } from "./db";
 import { PLAYER_RATING_SELECT, playerFromRow, type PlayerRow } from "./player-row";
-import { computeMatchEloDeltas } from "../domain/elo";
+import { computeMatchEloDeltas, teamEloDifference } from "../domain/elo";
 import { lastPartnersFromMatches, repeatsLastPartner } from "../domain/pairings";
 import { validateHistoricalMatch } from "../domain/history";
 import type { MatchRecord, Player, PlayerEloDelta } from "@/types/domain";
@@ -155,11 +155,11 @@ export async function changeLiveMatch(actor: MatchActor, matchId: string, action
       let deltas: PlayerEloDelta[];
       try { deltas = computeMatchEloDeltas(match, players); }
       catch { throw new MatchError(400, "Il pareggio non è ammesso: continua fino a ottenere un vincitore."); }
+      const challengeGapBefore = Math.abs(teamEloDifference(match, players));
       for (const delta of deltas) {
         const opponentId = delta.playerId === row.home_striker_id ? row.away_striker_id : delta.playerId === row.away_striker_id ? row.home_striker_id : delta.playerId === row.home_defender_id ? row.away_defender_id : row.home_defender_id;
-        const opponent = players.find((p) => p.id === opponentId)!;
         await client.query(`insert into public.elo_events(match_id,player_id,opponent_id,elo_before,performance_result_delta,challenge_gap_before,challenge_delta,total_requested_delta,actual_delta,elo_after,normalized_performance_delta)
-          values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`, [matchId, delta.playerId, opponentId, delta.eloBefore, delta.performanceResultDelta, Math.abs(delta.eloBefore - opponent.currentElo), delta.challengeDelta, delta.totalRequestedDelta, delta.actualDelta, delta.eloAfter, delta.normalizedPerformanceDelta]);
+          values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`, [matchId, delta.playerId, opponentId, delta.eloBefore, delta.performanceResultDelta, challengeGapBefore, delta.challengeDelta, delta.totalRequestedDelta, delta.actualDelta, delta.eloAfter, delta.normalizedPerformanceDelta]);
       }
       for (const delta of deltas) await client.query("update public.players set current_elo=$1 where id=$2", [delta.eloAfter, delta.playerId]);
     }

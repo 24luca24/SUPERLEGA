@@ -131,7 +131,7 @@ async function recalculateDatabase(client: PoolClient) {
   const seasons = await client.query("select distinct season_id from public.matches where status='completed'");
   if (seasons.rowCount && seasons.rowCount > 1) throw new Error("Ricalcolo multi-stagione da configurare prima di procedere.");
   await client.query(`insert into public.elo_recalculation_backups(reason,previous_state)
-    select 'ELO normalizzato per partite concluse, vittoria/sconfitta 3, soglia attaccanti 5, bonus difesa 1', jsonb_build_object(
+    select 'ELO v2: media prestazione/risultato x4, sfide tra medie coppie 8/6/4/2/1 e 8/10/12/14/15', jsonb_build_object(
       'players',coalesce((select jsonb_agg(jsonb_build_object('id',id,'current_elo',current_elo,'initial_elo',initial_elo)) from public.players),'[]'::jsonb),
       'events',coalesce((select jsonb_agg(to_jsonb(e)) from public.elo_events e),'[]'::jsonb),
       'policies',coalesce((select jsonb_agg(jsonb_build_object('id',id,'rating_policy',rating_policy)) from public.matches),'[]'::jsonb))`);
@@ -150,7 +150,7 @@ async function recalculateDatabase(client: PoolClient) {
   for(const player of calculated.players) await client.query("update public.players set current_elo=$1 where id=$2",[player.currentElo,player.id]);
   for(const e of calculated.events) await client.query(`insert into public.elo_events(match_id,player_id,opponent_id,elo_before,performance_result_delta,challenge_gap_before,challenge_delta,total_requested_delta,actual_delta,elo_after,normalized_performance_delta)
     values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,[e.matchId,e.playerId,e.opponentId,e.eloBefore,e.performanceResultDelta,e.challengeGapBefore,e.challengeDelta,e.totalRequestedDelta,e.actualDelta,e.eloAfter,e.normalizedPerformanceDelta]);
-  console.log(`Ricalcolate ${matches.length} partite e ${calculated.events.length} eventi. Salvata copia dei precedenti ELO/eventi. Media prestazione/risultato su tutte le partite; sfide solo sulle nuove.`);
+  console.log(`Ricalcolate ${matches.length} partite e ${calculated.events.length} eventi. Salvata copia dei precedenti ELO/eventi. Media prestazione/risultato x4 su tutte le partite; sfide per fasce tra medie coppie solo sulle nuove.`);
 }
 
 async function main() {
@@ -169,7 +169,7 @@ try {
       return {id:`excel-row-${m.sourceRow}`, status:"completed", ratingPolicy:"baseline", home:team(m.participants.slice(0,2)), away:team(m.participants.slice(2)), goals:Object.fromEntries(m.participants.map((id,i) => [id,m.goals[i]!])), historyOrder:m.sourceRow, createdAt:"", seasonId:"excel", version:1};
     });
     const result=recalculateHistory(matches,players);
-    const output={ratingPolicy:"Base 100 + media prestazione/risultato sulle partite concluse + sfide cumulative delle sole nuove partite",sourceSha256:workbook.sha256, ordering:"Ordine delle righe confermato dal proprietario", completedMatches:matches.length, excludedMatches:workbook.matches.length-matches.length, events:result.events.length, players:result.players.sort((a,b)=>b.currentElo-a.currentElo).map((p)=>({legacyName:p.id,username:p.animal,role:p.role,elo:p.currentElo,matches:p.ratingMatches,performanceTotal:p.ratingPerformanceTotal}))};
+    const output={ratingPolicy:"Base 100 + 4 x media prestazione/risultato sulle partite concluse + sfide cumulative per fasce tra medie coppie delle sole nuove partite",sourceSha256:workbook.sha256, ordering:"Ordine delle righe confermato dal proprietario", completedMatches:matches.length, excludedMatches:workbook.matches.length-matches.length, events:result.events.length, players:result.players.sort((a,b)=>b.currentElo-a.currentElo).map((p)=>({legacyName:p.id,username:p.animal,role:p.role,elo:p.currentElo,matches:p.ratingMatches,performanceTotal:p.ratingPerformanceTotal}))};
     writeFileSync("data/imports/elo-preview.json", JSON.stringify(output,null,2)+"\n");
     console.log(`Calcolati ${matches.length} risultati, ${result.events.length} eventi ELO. Report: data/imports/elo-preview.json`);
     return;

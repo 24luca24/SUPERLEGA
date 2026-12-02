@@ -1,7 +1,21 @@
 import { describe, expect, it } from "vitest";
 import { computeMatchEloDeltas, eloPerformanceResultDelta } from "@/lib/domain/elo";
-import { SUPERLEGA_ELO_CONFIG } from "@/lib/domain/trophies";
+import { SUPERLEGA_ELO_CONFIG, challengePointsFromGap } from "@/lib/domain/trophies";
 import type { MatchRecord, Player } from "@/types/domain";
+
+describe("fasce sfida tra medie coppie", () => {
+  it.each([
+    [0, 8, 8], [9.99, 8, 8], [10, 8, 8], [10.01, 6, 10],
+    [20, 6, 10], [20.01, 4, 12], [25, 4, 12], [30, 4, 12],
+    [30.01, 2, 14], [40, 2, 14], [40.01, 1, 15], [1000, 1, 15],
+  ])("differenza %s: favorita +%s, sfavorita +%s", (gap, favorite, underdog) => {
+    expect(challengePointsFromGap(gap)).toBe(favorite);
+    expect(challengePointsFromGap(-gap)).toBe(underdog);
+  });
+  it.each([NaN, Infinity, -Infinity])("rifiuta differenze non finite: %s", (gap) => {
+    expect(() => challengePointsFromGap(gap)).toThrow(/non valida/);
+  });
+});
 
 describe("eloPerformanceResultDelta", () => {
   it("applica il malus a 4 gol ma non a 5 e il bonus difesa solo sotto 4 subiti", () => {
@@ -100,7 +114,7 @@ describe("computeMatchEloDeltas", () => {
     expect(() => computeMatchEloDeltas(match, players)).toThrow(/pareggio/);
   });
 
-  it("casi 12-13-16: bonus sfida per gap ruolo con base 100 e fasce 5/10/20", () => {
+  it("applica la fascia della media coppia a entrambi i ruoli, usando i rating pre-partita", () => {
     const balancedPlayers: Player[] = players.map((player) => ({
       ...player,
       currentElo: SUPERLEGA_ELO_CONFIG.baseElo,
@@ -124,10 +138,10 @@ describe("computeMatchEloDeltas", () => {
 
     const deltas = computeMatchEloDeltas(match, balancedPlayers);
 
-    expect(deltas.find((d) => d.playerId === "aS")?.challengeDelta).toBe(5);
-    expect(deltas.find((d) => d.playerId === "bS")?.challengeDelta).toBe(-5);
-    expect(deltas.find((d) => d.playerId === "aD")?.challengeDelta).toBe(20);
-    expect(deltas.find((d) => d.playerId === "bD")?.challengeDelta).toBe(-20);
+    expect(deltas.find((d) => d.playerId === "aS")?.challengeDelta).toBe(6);
+    expect(deltas.find((d) => d.playerId === "bS")?.challengeDelta).toBe(-6);
+    expect(deltas.find((d) => d.playerId === "aD")?.challengeDelta).toBe(6);
+    expect(deltas.find((d) => d.playerId === "bD")?.challengeDelta).toBe(-6);
   });
 
   it("caso 15: il punteggio non scende mai sotto zero", () => {
@@ -155,5 +169,33 @@ describe("computeMatchEloDeltas", () => {
 
     expect(target?.eloAfter).toBe(0);
     expect((target?.totalRequestedDelta ?? 0) < 0).toBe(true);
+  });
+
+  it.each([true, false])("differenza 25: favorita vincente %s, scambi uguali e a somma zero", (favoriteWins) => {
+    const roster = players.map((player, index) => ({ ...player, currentElo: index < 2 ? 130 : 105 }));
+    const match: MatchRecord = {
+      id: "example", status: "completed", ratingPolicy: "standard",
+      home: { strikerId: "aS", defenderId: "aD" }, away: { strikerId: "bS", defenderId: "bD" },
+      goals: favoriteWins ? { aS: 4, aD: 2, bS: 3, bD: 1 } : { aS: 3, aD: 1, bS: 4, bD: 2 },
+      createdAt: "", version: 1, seasonId: "s",
+    };
+    const deltas = computeMatchEloDeltas(match, roster);
+    expect(deltas.map((delta) => delta.challengeDelta)).toEqual(favoriteWins ? [4, 4, -4, -4] : [-12, -12, 12, 12]);
+    expect(deltas.reduce((sum, delta) => sum + delta.challengeDelta, 0)).toBe(0);
+    expect(roster.map((p) => p.currentElo)).toEqual([130, 130, 105, 105]);
+  });
+
+  it("coppie pari anche con rating individuali molto diversi; prestazioni x4 distinte e sfide non moltiplicate", () => {
+    const roster = players.map((player, index) => ({ ...player, currentElo: [160, 40, 100, 100][index] }));
+    const match: MatchRecord = {
+      id: "balanced", status: "completed", home: { strikerId: "aS", defenderId: "aD" }, away: { strikerId: "bS", defenderId: "bD" },
+      goals: { aS: 4, aD: 2, bS: 3, bD: 1 }, createdAt: "", version: 1, seasonId: "s",
+    };
+    const deltas = computeMatchEloDeltas(match, roster);
+    expect(deltas.map((delta) => delta.challengeDelta)).toEqual([8, 8, -8, -8]);
+    expect(deltas[0].normalizedPerformanceDelta).toBe(26);
+    expect(deltas[1].normalizedPerformanceDelta).toBeCloseTo(23.2, 10);
+    expect(deltas[0].eloAfter).toBe(194); // 160 + 4 * 6.5 + 8
+    expect(deltas[1].eloAfter).toBeCloseTo(71.2, 10);
   });
 });

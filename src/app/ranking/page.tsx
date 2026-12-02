@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import { loadTournament } from "@/lib/server/tournament";
 import { newEntrantElo } from "@/lib/domain/elo";
 import { buildIndividualStandings } from "@/lib/domain/standings";
+import { EloRules } from "@/components/ranking/elo-rules";
 import { RankingBarChart } from "@/components/ranking/ranking-bar-chart";
 
 async function Ranking({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
@@ -55,7 +56,7 @@ async function Ranking({ searchParams }: { searchParams: Promise<Record<string, 
       })}
     </div>
     <p className="text-sm text-text-muted">ELO di ingresso per un nuovo giocatore: <strong className="text-gold">{newEntrantElo(players).toLocaleString("it-IT", {minimumFractionDigits: 1, maximumFractionDigits: 1})}</strong> · minimo attuale meno 10, con limite zero.</p>
-    <details className="panel p-4"><summary className="cursor-pointer">Come funziona l’ELO?</summary><p className="mt-3 text-sm leading-6 text-text-muted">Il roster originale parte da 100, con minimo zero. ELO = base iniziale + media dei punti prestazione e risultato per partita conclusa + somma degli scambi sfida. La media si aggiorna anche dopo ogni nuova partita; bozze e incontri non giocati non contano. Attaccanti: +1 per gol e −0,5 sotto 5 gol. Difensori: +2 per gol, −0,3 per gol subito dalla squadra e +1 se i subiti sono meno di 4. Vittoria +3, sconfitta −3. Solo nelle nuove partite si aggiunge la sfida con l’avversario dello stesso ruolo: ±5 con gap sotto 10, ±10 con gap da 10 a meno di 20, ±20 da 20 in su. Gli scambi sfida non vengono divisi per il numero di partite. Il gap usa gli ELO prima della partita. I nuovi giocatori partono dal minimo ELO attivo meno 10, rispettando il minimo zero; la loro base viene fissata all’ingresso. Non sono ammessi pareggi.</p></details>
+    <EloRules />
   </div>;
 }
 

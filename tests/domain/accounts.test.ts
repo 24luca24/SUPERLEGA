@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { hashPassword, verifyPassword } from "@/lib/server/password";
 import { avatarType, MAX_AVATAR_BYTES } from "@/lib/domain/avatar";
-import { challengePointsFromGap } from "@/lib/domain/trophies";
 describe("account e foto", () => {
   it("verifica la città senza memorizzare la password in chiaro", () => {
     const hash=hashPassword("Città Test");
@@ -14,9 +13,6 @@ describe("account e foto", () => {
     expect(()=>avatarType(new Uint8Array())).toThrow();
     expect(()=>avatarType(new Uint8Array(MAX_AVATAR_BYTES+1))).toThrow();
     expect(avatarType(new Uint8Array([137,80,78,71,13,10,26,10])).mime).toBe("image/png");
-  });
-  it("rispetta le soglie sfida 9.9, 10 e 20", () => {
-    expect([9.9,10,20].map(challengePointsFromGap)).toEqual([5,10,20]);
   });
 });
 

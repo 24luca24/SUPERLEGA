@@ -29,7 +29,7 @@ beforeAll(async () => {
   await sql.query("insert into public.users(id,legacy_name,username,player_id,password_hash,enabled,is_admin) values($1,'ARBITRO','ROBERTO',null,'test-hash',true,true),($2,'Other','Other',$3,'test-hash',true,false)", [owner.id, other.id, ids[2]]);
   await sql.query("insert into public.seasons(name,active) values('Test',true)");
 }, 20000);
-beforeEach(async () => { await sql.exec("delete from public.result_changes; delete from public.matches; delete from public.elo_recalculation_backups; update public.players set current_elo=100;"); });
+beforeEach(async () => { await sql.exec("delete from public.result_changes; delete from public.matches; delete from public.elo_recalculation_backups; update public.players set current_elo=100,initial_elo=100;"); });
 afterAll(async () => { await sql?.close(); });
 
 describe("partita live su PostgreSQL", () => {
@@ -101,7 +101,7 @@ describe("partita live su PostgreSQL", () => {
     const done = await changeLiveMatch(owner, match.id, request, pool);
     expect(done.status).toBe("completed");
     expect(done.eloDeltas).toHaveLength(4);
-    expect(done.eloDeltas.every((e) => Math.abs(e.challengeDelta) === 5)).toBe(true);
+    expect(done.eloDeltas.every((e) => Math.abs(e.challengeDelta) === 8)).toBe(true);
     expect((await changeLiveMatch(owner, match.id, request, pool)).eloDeltas).toEqual(done.eloDeltas);
     await changeLiveMatch(owner, match.id, { ...request, mutationId: randomUUID() }, pool);
     expect((await sql.query("select * from public.elo_events")).rows).toHaveLength(4);
@@ -109,6 +109,27 @@ describe("partita live su PostgreSQL", () => {
     await expect(changeLiveMatch(owner, match.id, goal(2), pool)).rejects.toThrow(/terminata/);
     const players = (await sql.query<{ id: string; current_elo: string }>("select id,current_elo from public.players")).rows;
     for (const event of done.eloDeltas) expect(Number(players.find((p) => p.id === event.playerId)?.current_elo)).toBeCloseTo(event.eloAfter, 8);
+  });
+  it("salva il gap tra medie coppie e riconcilia la vittoria sfavorita con il ricalcolo", async () => {
+    const ratings = [160, 90, 100, 100]; // Medie 125 e 100: gap 25, diverso dai gap per ruolo.
+    for (const [index, id] of ids.entries()) {
+      await sql.query("update public.players set current_elo=$1,initial_elo=$1 where id=$2", [ratings[index], id]);
+    }
+    const match = await createLiveMatch(owner, { id: randomUUID(), ...lineup }, pool);
+    await changeLiveMatch(owner, match.id, goal(0, ids[2]), pool);
+    const done = await changeLiveMatch(owner, match.id, { kind: "finalize", mutationId: randomUUID(), version: 1 }, pool);
+    for (const event of done.eloDeltas) expect(event.challengeDelta).toBe(ids.slice(0, 2).some((id) => id === event.playerId) ? -12 : 12);
+    const saved = await sql.query<{ challenge_gap_before: string }>("select challenge_gap_before from public.elo_events where match_id=$1", [match.id]);
+    expect(saved.rows.map((row) => Number(row.challenge_gap_before))).toEqual([25, 25, 25, 25]);
+    const roster: Player[] = ids.map((id, index) => ({
+      id, role: index % 2 ? "defender" : "striker", animal: id, city: "", displayName: id, active: true,
+      currentElo: ratings[index], initialElo: ratings[index],
+    }));
+    const reconstructed = recalculateHistory([done], roster);
+    for (const event of done.eloDeltas) {
+      expect(reconstructed.players.find((p) => p.id === event.playerId)?.currentElo).toBeCloseTo(event.eloAfter, 8);
+      expect(reconstructed.events.find((e) => e.playerId === event.playerId)?.challengeGapBefore).toBe(25);
+    }
   });
   it("verifica il ruolo admin sul DB e blocca un altro giocatore", async () => {
     const match = await createLiveMatch(owner, { id: randomUUID(), ...lineup }, pool);

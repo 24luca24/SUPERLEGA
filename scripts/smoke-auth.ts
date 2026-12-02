@@ -38,6 +38,7 @@ async function main() {
       assert(!html.includes('NEXT_HTTP_ERROR_FALLBACK;500'),`${path} errore di rendering`);
       assert(html.includes(path==="/profilo"?"Il tuo profilo":path==="/classifica"?"Storico partite":"Attaccanti"));
       if(path.startsWith("/ranking")) {
+        assert(html.includes("Sfida tra coppie") && html.includes("Favorita vince") && html.includes("Sfavorita perde"), "Spiegazione e tabella delle sfide ELO assenti.");
         const unit=path.includes("goals")?"gol":"ELO";
         assert(html.includes(`<title`) && html.includes(`Attaccanti: ranking per ${unit}`), "Grafico attaccanti assente.");
         assert(html.includes(`Difensori: ranking per ${unit}`), "Grafico difensori assente.");
