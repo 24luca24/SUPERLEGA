@@ -159,10 +159,39 @@ async function main() {
     }
 
     await finish.click();
+    const breakdowns = page.locator('summary[aria-label^="Calcolo ELO di "]');
+    assert.equal(await breakdowns.count(), 4, "Ogni giocatore deve avere il proprio dettaglio ELO.");
+    await breakdowns.first().focus();
+    await breakdowns.first().press("Enter");
+    await page.getByRole("heading", { name: "1. Punti della partita", exact: true }).first().waitFor();
+    await page.setViewportSize({ width: 320, height: 740 });
+    assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth && [...document.querySelectorAll("article")].every((card) => card.scrollWidth <= card.clientWidth)), "Il dettaglio ELO deve restare leggibile a 320 px.");
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.screenshot({ path: "/private/tmp/superlega-riepilogo-elo.png", fullPage: true });
     await page.getByRole("button", { name: "Riprendi partita", exact: true }).click();
     await finish.click();
     await page.getByRole("button", { name: "Conferma risultato", exact: true }).click();
     await page.getByRole("heading", { name: "Risultato salvato", exact: true }).waitFor();
+    const savedGame = (await getResultsScreen(actor, pool)).matches.find((game) => !realResults.matches.some((original) => original.id === game.id));
+    assert(savedGame, "Il risultato salvato deve contenere gli eventi ELO.");
+    const signedElo = (value: number) => {
+      const rounded = Math.abs(value) < 0.005 ? 0 : value;
+      return `${rounded > 0 ? "+" : rounded < 0 ? "−" : ""}${Math.abs(rounded).toLocaleString("it-IT", {minimumFractionDigits:2,maximumFractionDigits:2})}`;
+    };
+    for (const delta of savedGame.eloDeltas) {
+      const player = screen.players.find((player) => player.id === delta.playerId)!;
+      await page.getByLabel(`Calcolo ELO di ${player.displayName}`, { exact: true }).click();
+      const total = page.getByLabel(`Variazione ELO totale di ${player.displayName}`, { exact: true });
+      assert.equal(await total.locator("dd").last().innerText(), signedElo(delta.actualDelta));
+      const media = page.getByLabel(`Effetto media di ${player.displayName}`, { exact: true });
+      assert.equal(await media.locator("strong").innerText(), signedElo(delta.normalizedPerformanceDelta));
+      const challenge = page.getByLabel(`Sfida di ${player.displayName}`, { exact: true });
+      assert.equal(await challenge.locator("strong").innerText(), signedElo(delta.challengeDelta));
+      const teamIds: string[] = [savedGame.home.strikerId, savedGame.home.defenderId].includes(player.id)
+        ? [savedGame.home.strikerId, savedGame.home.defenderId] : [savedGame.away.strikerId, savedGame.away.defenderId];
+      const expectedAverage: number = teamIds.reduce((sum, id) => sum + savedGame.eloDeltas.find((event) => event.playerId === id)!.eloBefore, 0) / 2;
+      assert.equal(await challenge.locator("dd").first().innerText(), expectedAverage.toLocaleString("it-IT", {minimumFractionDigits:2,maximumFractionDigits:2}));
+    }
     const totals = await sql.query<{ games: number; events: number }>("select (select count(*)::int from public.matches where status='completed') games,(select count(*)::int from public.elo_events) events");
     assert.deepEqual(totals.rows[0], { games: realResults.matches.length+1, events: seedRatings.events.length+4 });
     await page.getByRole("button", { name: "Nuova partita", exact: true }).click();
@@ -182,7 +211,7 @@ async function main() {
       assert.equal((await sql.query<{total:number}>("select count(*)::int total from public.result_changes")).rows[0].total,2);
     }
     assert.deepEqual(pageErrors, []);
-    console.log("Browser mobile: arbitro, osservatore senza contatori, generatore reale, contatori, correzione ed eliminazione verificati su PostgreSQL isolato. Nessun risultato di prova su Supabase.");
+    console.log("Browser mobile: arbitro, osservatore, generatore, contatori, dettagli ELO per tutti e quattro i giocatori prima/dopo conferma, layout a 320 px, correzione ed eliminazione verificati su PostgreSQL isolato. Nessun risultato di prova su Supabase.");
   } finally {
     if (authenticated) await context.request.post(`${origin}/api/auth/logout`, { headers: { origin }, maxRedirects: 0 }).catch(() => undefined);
     await Promise.all(context.pages().map((tab)=>tab.unrouteAll({behavior:"wait"})));
