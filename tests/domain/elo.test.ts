@@ -3,7 +3,7 @@ import { computeMatchEloDeltas, eloPerformanceResultDelta } from "@/lib/domain/e
 import { SUPERLEGA_ELO_CONFIG, challengePointsFromGap } from "@/lib/domain/trophies";
 import type { MatchRecord, Player } from "@/types/domain";
 
-describe("fasce sfida tra medie coppie", () => {
+describe("fasce sfida tra somme ELO squadre", () => {
   it.each([
     [0, 8, 8], [9.99, 8, 8], [10, 8, 8], [10.01, 6, 10],
     [20, 6, 10], [20.01, 4, 12], [25, 4, 12], [30, 4, 12],
@@ -94,8 +94,8 @@ describe("computeMatchEloDeltas", () => {
     const aD = deltas.find((d) => d.playerId === "aD");
     const bD = deltas.find((d) => d.playerId === "bD");
 
-    expect(aD?.performanceResultDelta).toBeCloseTo(5.8, 6);
-    expect(bD?.performanceResultDelta).toBeCloseTo(-2.8, 6);
+    expect(aD?.performanceResultDelta).toBeCloseTo(2.8, 6);
+    expect(bD?.performanceResultDelta).toBeCloseTo(0.2, 6);
   });
 
   it("rifiuta una partita ufficiale in pareggio 0-0", () => {
@@ -114,7 +114,7 @@ describe("computeMatchEloDeltas", () => {
     expect(() => computeMatchEloDeltas(match, players)).toThrow(/pareggio/);
   });
 
-  it("applica la fascia della media coppia a entrambi i ruoli, usando i rating pre-partita", () => {
+  it("applica la fascia della somma squadra a entrambi i ruoli, usando i rating pre-partita", () => {
     const balancedPlayers: Player[] = players.map((player) => ({
       ...player,
       currentElo: SUPERLEGA_ELO_CONFIG.baseElo,
@@ -138,10 +138,10 @@ describe("computeMatchEloDeltas", () => {
 
     const deltas = computeMatchEloDeltas(match, balancedPlayers);
 
-    expect(deltas.find((d) => d.playerId === "aS")?.challengeDelta).toBe(6);
-    expect(deltas.find((d) => d.playerId === "bS")?.challengeDelta).toBe(-6);
-    expect(deltas.find((d) => d.playerId === "aD")?.challengeDelta).toBe(6);
-    expect(deltas.find((d) => d.playerId === "bD")?.challengeDelta).toBe(-6);
+    expect(deltas.find((d) => d.playerId === "aS")?.challengeDelta).toBe(4);
+    expect(deltas.find((d) => d.playerId === "bS")?.challengeDelta).toBe(-4);
+    expect(deltas.find((d) => d.playerId === "aD")?.challengeDelta).toBe(4);
+    expect(deltas.find((d) => d.playerId === "bD")?.challengeDelta).toBe(-4);
   });
 
   it("caso 15: il punteggio non scende mai sotto zero", () => {
@@ -172,7 +172,7 @@ describe("computeMatchEloDeltas", () => {
   });
 
   it.each([true, false])("differenza 25: favorita vincente %s, scambi uguali e a somma zero", (favoriteWins) => {
-    const roster = players.map((player, index) => ({ ...player, currentElo: index < 2 ? 130 : 105 }));
+    const roster = players.map((player, index) => ({ ...player, currentElo: index < 2 ? 117.5 : 105 }));
     const match: MatchRecord = {
       id: "example", status: "completed", ratingPolicy: "standard",
       home: { strikerId: "aS", defenderId: "aD" }, away: { strikerId: "bS", defenderId: "bD" },
@@ -182,10 +182,10 @@ describe("computeMatchEloDeltas", () => {
     const deltas = computeMatchEloDeltas(match, roster);
     expect(deltas.map((delta) => delta.challengeDelta)).toEqual(favoriteWins ? [4, 4, -4, -4] : [-12, -12, 12, 12]);
     expect(deltas.reduce((sum, delta) => sum + delta.challengeDelta, 0)).toBe(0);
-    expect(roster.map((p) => p.currentElo)).toEqual([130, 130, 105, 105]);
+    expect(roster.map((p) => p.currentElo)).toEqual([117.5, 117.5, 105, 105]);
   });
 
-  it("coppie pari anche con rating individuali molto diversi; prestazioni x4 distinte e sfide non moltiplicate", () => {
+  it("coppie pari anche con rating individuali molto diversi; punti personali diretti e senza bonus risultato fisso", () => {
     const roster = players.map((player, index) => ({ ...player, currentElo: [160, 40, 100, 100][index] }));
     const match: MatchRecord = {
       id: "balanced", status: "completed", home: { strikerId: "aS", defenderId: "aD" }, away: { strikerId: "bS", defenderId: "bD" },
@@ -193,9 +193,28 @@ describe("computeMatchEloDeltas", () => {
     };
     const deltas = computeMatchEloDeltas(match, roster);
     expect(deltas.map((delta) => delta.challengeDelta)).toEqual([8, 8, -8, -8]);
-    expect(deltas[0].normalizedPerformanceDelta).toBe(26);
-    expect(deltas[1].normalizedPerformanceDelta).toBeCloseTo(23.2, 10);
-    expect(deltas[0].eloAfter).toBe(194); // 160 + 4 * 6.5 + 8
-    expect(deltas[1].eloAfter).toBeCloseTo(71.2, 10);
+    expect(deltas[0].normalizedPerformanceDelta).toBe(3.5);
+    expect(deltas[1].normalizedPerformanceDelta).toBeCloseTo(2.8, 10);
+    expect(deltas[0].eloAfter).toBe(171.5); // 160 + (4 - 0.5) + 8
+    expect(deltas[1].eloAfter).toBeCloseTo(50.8, 10);
+  });
+  it.each([true, false])("squadre 250 contro 270: differenza 20, vince la squadra da 250: %s", (homeWins) => {
+    const roster = players.map((player, index) => ({
+      ...player, currentElo: [120, 130, 130, 140][index],
+      ratingMatches: 200, baselineMatches: 10, ratingPerformanceTotal: 9999, baselinePerformanceTotal: 65,
+    }));
+    const match: MatchRecord = {
+      id: "250-270", status: "completed", ratingPolicy: "standard",
+      home: {strikerId:"aS",defenderId:"aD"}, away: {strikerId:"bS",defenderId:"bD"},
+      goals: homeWins ? {aS:5,aD:1,bS:3,bD:1} : {aS:3,aD:1,bS:5,bD:1},
+      createdAt:"",version:1,seasonId:"s",
+    };
+    const deltas = computeMatchEloDeltas(match, roster);
+    expect(deltas.map((event) => event.challengeDelta)).toEqual(homeWins ? [10,10,-10,-10] : [-6,-6,6,6]);
+    const winner = deltas.find((event) => event.playerId === (homeWins ? "aS" : "bS"))!;
+    expect(winner.performanceResultDelta).toBe(5); // Solo gol: niente +3, divisioni o x4.
+    expect(winner.normalizedPerformanceDelta).toBe(5);
+    expect(winner.eloAfter).toBe(homeWins ? 135 : 141);
+    expect(winner.actualDelta).toBe(homeWins ? 15 : 11);
   });
 });

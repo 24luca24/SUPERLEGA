@@ -2,87 +2,76 @@ import { SUPERLEGA_ELO_CONFIG } from "@/lib/domain/trophies";
 
 export function EloRules() {
   const rules = SUPERLEGA_ELO_CONFIG;
-
   return (
     <details className="panel min-w-0 p-4">
       <summary className="cursor-pointer">Come funziona l’ELO?</summary>
       <div className="mt-4 space-y-4 text-sm leading-6 text-text-muted">
         <p className="rounded-xl bg-panel-soft p-3 font-semibold text-text-primary">
-          ELO = base personale da Excel + {rules.performanceMultiplier} × media delle nuove partite + saldo sfide. Il minimo è {rules.minimumElo}.
-        </p>
-        <p>
-          La base personale è l’ELO ottenuto dallo storico Excel con il calcolo originale: resta invariata quando giochi nuove partite.
-          Per la nuova media sommiamo soltanto i punti prestazione e risultato delle partite concluse dell’arbitro
-          e dividiamo soltanto per le presenze in queste nuove partite.
-          Moltiplichiamo questa media per {rules.performanceMultiplier} per rendere più visibili le differenze di rendimento,
-          senza premiare il solo numero di presenze. La nuova media si aggiorna dopo ogni partita dell’arbitro;
-          prima della prima nuova partita vale zero. Le presenze Excel non entrano in questa media.
+          Nuove partite: ELO dopo = ELO prima + punti personali + punti risultato della tabella. Minimo {rules.minimumElo}.
         </p>
         <div>
-          <h3 className="text-xl text-gold">Punti per ogni partita</h3>
-          <ul className="mt-2 list-disc space-y-1 pl-5">
-            <li><strong className="text-text-primary">Attaccanti:</strong> +1 per ogni gol personale; −0,5 se segnano meno di 5 gol.</li>
-            <li><strong className="text-text-primary">Difensori:</strong> +2 per ogni gol personale; −0,3 per ogni gol subito dalla squadra; +1 se la squadra subisce meno di 4 gol.</li>
-            <li><strong className="text-text-primary">Entrambi i ruoli:</strong> +3 per la vittoria, −3 per la sconfitta. Questi punti entrano nella media insieme alla prestazione.</li>
-          </ul>
+          <h3 className="text-xl text-gold">1. Base originale da Excel</h3>
+          <p className="mt-2">
+            Ogni giocatore del roster originale parte da {rules.baseElo}. Sommiamo i suoi punti personali e i punti risultato dello storico,
+            poi dividiamo questi punti per le sue presenze Excel concluse. La base personale è quindi 100 + media originale Excel,
+            con minimo zero. Nello storico la vittoria vale +3 e la sconfitta −3; non si applicano le sfide della tabella.
+            Questa base resta invariata quando giochi nuove partite.
+          </p>
         </div>
         <div>
-          <h3 className="text-xl text-gold">Sfida tra coppie</h3>
+          <h3 className="text-xl text-gold">2. Punti personali nelle nuove partite</h3>
+          <ul className="mt-2 list-disc space-y-1 pl-5">
+            <li><strong className="text-text-primary">Attaccanti:</strong> +1 per gol personale; −0,5 se segnano meno di 5 gol.</li>
+            <li><strong className="text-text-primary">Difensori:</strong> +2 per gol personale; −0,3 per gol subito dalla squadra; +1 se la squadra subisce meno di 4 gol.</li>
+          </ul>
           <p className="mt-2">
-            Prima della partita calcoliamo la media ELO dei due componenti di ciascuna coppia.
-            La differenza tra queste due medie determina la fascia: fino a 10 punti compresi le coppie sono considerate alla pari.
-            Oltre 10, quella con la media più alta è favorita. Vincere da favorita vale meno; battere una coppia più forte vale di più.
-            Perdere contro una coppia più debole costa più punti.
+            Ogni nuova partita dell’arbitro somma questi punti direttamente all’ELO precedente: nessuna normalizzazione per presenze e nessun ×4.
+            Il premio o la penalità per il risultato viene dalla tabella: non si aggiunge anche il ±3 dello storico Excel.
+            Dalla seconda nuova partita si parte dal rating già aggiornato nella precedente.
+          </p>
+        </div>
+        <div>
+          <h3 className="text-xl text-gold">3. Sfida tra coppie</h3>
+          <p className="mt-2">
+            Prima della partita sommiamo gli ELO dei due componenti di ciascuna squadra.
+            Una squadra da 250 contro una da 270 ha 20 punti di differenza: quella da 270 è favorita.
+            Fino a 10 punti compresi le squadre sono considerate alla pari.
           </p>
           <div className="mt-3 overflow-x-auto rounded-xl border border-white/10" role="region" aria-label="Tabella punti sfida ELO" tabIndex={0}>
             <table className="w-full min-w-[32rem] text-left text-xs sm:text-sm">
-              <caption className="sr-only">Variazioni sfida per ciascun giocatore, in base alla differenza tra le medie ELO delle coppie</caption>
-              <thead className="bg-panel-soft text-text-primary">
-                <tr>
-                  <th scope="col" className="p-3">Differenza ELO</th>
-                  <th scope="col" className="p-3 text-right">Favorita vince</th>
-                  <th scope="col" className="p-3 text-right">Favorita perde</th>
-                  <th scope="col" className="p-3 text-right">Sfavorita vince</th>
-                  <th scope="col" className="p-3 text-right">Sfavorita perde</th>
-                </tr>
-              </thead>
-              <tbody>
-                {rules.challengeBands.map((band) => (
-                  <tr key={band.label} className="border-t border-white/10">
-                    <th scope="row" className="p-3 font-medium">{band.label}</th>
-                    <td className="p-3 text-right tabular-nums">+{band.favoriteWin}</td>
-                    <td className="p-3 text-right tabular-nums">−{band.underdogWin}</td>
-                    <td className="p-3 text-right tabular-nums">+{band.underdogWin}</td>
-                    <td className="p-3 text-right tabular-nums">−{band.favoriteWin}</td>
-                  </tr>
-                ))}
-              </tbody>
+              <caption className="sr-only">Variazioni risultato per ciascun giocatore, in base alla differenza tra le somme ELO delle squadre</caption>
+              <thead className="bg-panel-soft text-text-primary"><tr>
+                <th scope="col" className="p-3">Differenza ELO</th>
+                <th scope="col" className="p-3 text-right">Favorita vince</th>
+                <th scope="col" className="p-3 text-right">Favorita perde</th>
+                <th scope="col" className="p-3 text-right">Sfavorita vince</th>
+                <th scope="col" className="p-3 text-right">Sfavorita perde</th>
+              </tr></thead>
+              <tbody>{rules.challengeBands.map((band) => <tr key={band.label} className="border-t border-white/10">
+                <th scope="row" className="p-3 font-medium">{band.label}</th>
+                <td className="p-3 text-right tabular-nums">+{band.favoriteWin}</td>
+                <td className="p-3 text-right tabular-nums">−{band.underdogWin}</td>
+                <td className="p-3 text-right tabular-nums">+{band.underdogWin}</td>
+                <td className="p-3 text-right tabular-nums">−{band.favoriteWin}</td>
+              </tr>)}</tbody>
             </table>
           </div>
           <p className="mt-3">
-            I punti della tabella valgono per ciascun componente: i due vincitori ricevono lo stesso bonus e i due sconfitti
-            perdono lo stesso importo. Gli scambi si sommano nel saldo sfide e non vengono divisi per le presenze né moltiplicati per {rules.performanceMultiplier}.
+            I punti della tabella valgono per ciascun componente, con lo stesso importo per entrambi i compagni.
+            Nell’esempio 250 contro 270, se vince la squadra da 270 ogni vincitore riceve +6 e ogni sconfitto −6;
+            se vince quella da 250 ogni vincitore riceve +10 e ogni sconfitto −10.
+            Questi punti si sommano ai punti personali di gol e difesa, senza divisioni o moltiplicatori.
           </p>
           <p className="mt-2">
-            Esempio: media 130 contro media 105, differenza 25. Se vince la favorita, ogni vincitore riceve +4 e ogni sconfitto −4.
-            Se vince la sfavorita, ogni vincitore riceve +12 e ogni sconfitto −12.
-            La variazione ELO totale include anche il cambiamento della media personale: può quindi essere diversa dai punti della tabella,
-            e una vittoria non garantisce da sola un aumento del rating.
+            Esempio individuale: attaccante da 120 ELO, nella squadra da 250, segna 5 gol e vince contro quella da 270:
+            120 + 5 personali + 10 risultato = 135 ELO.
           </p>
         </div>
-        <div>
-          <h3 className="text-xl text-gold">Storico e nuovi ingressi</h3>
-          <p className="mt-2">
-            La base del roster originale è {rules.baseElo} più la media originale dei punti dello storico Excel, con minimo zero e senza ×{rules.performanceMultiplier}.
-            I nuovi giocatori, senza storico Excel, partono dall’ELO attivo più basso meno {rules.newcomerOffset},
-            con minimo {rules.minimumElo}; questa base resta fissata all’ingresso.
-            Le regole nuove non vengono applicate alle partite Excel: nessun moltiplicatore e nessuno scambio sfida sullo storico.
-            Soltanto le partite dell’arbitro aggiornano la nuova media ×{rules.performanceMultiplier} e il saldo sfide.
-            Contano solo gli incontri conclusi: bozze, partite annullate e incontri senza risultato non contano. Non sono ammessi pareggi.
-            Le correzioni e le eliminazioni ricalcolano gli ELO nell’ordine dello storico, usando ogni volta i rating prima della partita.
-            I calcoli mantengono la precisione; gli arrotondamenti sono solo di visualizzazione.
-          </p>
-        </div>
+        <p>
+          I nuovi giocatori senza storico entrano al minimo ELO attivo meno {rules.newcomerOffset}, con minimo zero; la loro base resta fissata all’ingresso.
+          Contano solo le partite concluse, senza pareggi. Le correzioni dell’arbitro ricostruiscono i rating in ordine cronologico,
+          mantenendo il calcolo originale Excel. I calcoli mantengono la precisione; gli arrotondamenti sono solo di visualizzazione.
+        </p>
       </div>
     </details>
   );

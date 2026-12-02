@@ -10,7 +10,7 @@ Next.js, React e TypeScript per il torneo aziendale di calciobalilla. PostgreSQL
 - Gli altri utenti vedono la partita in sola lettura, con aggiornamento ogni 3 secondi mentre la pagina è visibile. Possono consultare classifiche, generare proposte e cambiare la propria foto.
 - `/partita` per Roberto parte con **Crea partita**, seleziona quattro giocatori distinti (ATT+DIF per squadra) e salva ciascun gol su Supabase. Undo persistente e ripresa dopo refresh. I totali sono derivati dai quattro contatori.
 - **Termina partita → Conferma risultato** salva partita, quattro eventi ELO e cache in una transazione. Versioni e UUID delle azioni proteggono collisioni e retry. Il pareggio non può essere confermato.
-- Nel riepilogo, prima e dopo la conferma, ogni giocatore ha un dettaglio ELO espandibile: punti per gol/ruolo/risultato, effetto della media, medie coppie pre-partita e fascia sfida, eventuale effetto del minimo zero e variazione totale. Dopo il salvataggio i contributi e gli ELO pre-partita provengono dagli eventi registrati.
+- Nel riepilogo, prima e dopo la conferma, ogni giocatore ha un dettaglio ELO espandibile: punti personali, risultato da tabella, somme squadre pre-partita e fascia sfida (media originale solo per Excel), eventuale effetto del minimo zero e variazione totale. Dopo il salvataggio i contributi e gli ELO pre-partita provengono dagli eventi registrati.
 - `/arbitro` permette correzione ed eliminazione dei risultati, incluse partite importate. Gli ELO vengono ricostruiti cronologicamente; sono conservati audit e backup degli eventi precedenti. L’eliminazione esclude la partita dalle statistiche, conservandola come annullata.
 - Classifiche e grafici ELO/gol leggono i dati reali. I punti coppia sono 3 per vittoria, 0 per sconfitta; nessun pareggio.
 - Lo storico in `/classifica` mostra il delta ELO registrato per ciascun partecipante. Ogni incontro ha un pannello espandibile con i quattro giocatori e i relativi calcoli; i dettagli vengono renderizzati all’apertura. Gli eventi Excel mantengono media e valori originali, senza ricalcoli con le regole delle partite arbitro.
@@ -20,15 +20,15 @@ Next.js, React e TypeScript per il torneo aziendale di calciobalilla. PostgreSQL
 
 ## Regole ELO e dati iniziali
 
-Un unico ELO individuale, minimo zero. Il roster originale ha base 100. Il rating è `max(0, fondamento_personale + 4 * media_prestazione_e_risultato_sole_partite_arbitro + somma_scambi_sfida)`. Il fondamento personale è l’ELO originale da Excel: `max(0, base_iniziale + media_originale_Excel)`, senza moltiplicatore né sfide. Per chi non ha storico Excel coincide con la base fissata all’ingresso. La nuova media vale zero prima della prima partita arbitro e non include gol o presenze Excel. La media si aggiorna dopo ogni partita, senza arrotondamenti intermedi. Il file Excel contiene 14 giocatori, 30 risultati completi e 10 incontri senza gol. Le 40 righe originali sono archiviate; i 10 incontri incompleti non sono ufficiali.
+Due fasi distinte, con ELO minimo zero.
 
-Attaccanti: +1 per gol e −0,5 sotto 5 gol. Difensori: +2 per gol, −0,3 per gol subito dalla squadra e +1 sotto 4 subiti. Vittoria +3, sconfitta −3 per entrambi i ruoli. La media originale Excel resta invariata. Nelle nuove partite ogni giocatore viene normalizzato soltanto per le proprie presenze concluse nelle partite arbitro; solo questa nuova media viene moltiplicata per 4. Il saldo sfide non è normalizzato né moltiplicato. La variazione totale include entrambe le componenti: vincere non garantisce da solo un aumento del rating.
+**Base Excel (`baseline`)**: roster originale da 100. `base_personale = max(0, 100 + somma_punti_personali_e_risultato_Excel / presenze_Excel)`. La media vale zero senza presenze. Attaccanti: +1 per gol e −0,5 sotto 5 gol. Difensori: +2 per gol, −0,3 per gol subito dalla squadra e +1 sotto 4 subiti. Il risultato storico vale +3 per vittoria, −3 per sconfitta. Nessuna sfida. Le 30 partite complete determinano la base; i 10 incontri incompleti non contano.
 
-**Storico Excel (`baseline`)**: determina il fondamento personale con la media originale di prestazione e risultato, senza fattore 4 e senza scambi sfida. Le nuove regole non modificano i rating e gli eventi originali importati. L’ordine delle righe è stato confermato dal proprietario; non sono inventate date storiche.
+**ELO GAME (`standard`)**: `ELO_dopo = max(0, ELO_prima + punti_personali + punti_tabella)`. I punti personali seguono gli stessi coefficienti di gol, soglia e difesa, senza ±3 fisso: il risultato viene già conteggiato nella tabella. Non ci sono medie sulle presenze né moltiplicatori. Ogni nuova partita somma nuovamente tutti i suoi punti, partendo dal rating aggiornato nella precedente.
 
-**Nuove partite (`standard`)**: aggiornano una media separata ×4 sopra il fondamento personale e aggiungono separatamente le sfide tra coppie. La forza di ogni coppia è la media dei due ELO prima della partita. La differenza assoluta tra le medie determina la fascia; entro 10 compresi le coppie sono alla pari. Ciascun vincitore riceve lo stesso bonus, ciascun perdente perde lo stesso importo.
+La forza della squadra è la **somma** dei due ELO prima della partita. Squadre da 250 e 270 hanno differenza 20. La tabella vale per ciascun giocatore; i compagni condividono il medesimo bonus/penalità risultato, mantenendo distinti i punti personali.
 
-| Differenza tra medie ELO | Favorita vince | Favorita perde | Sfavorita vince | Sfavorita perde |
+| Differenza tra somme ELO | Favorita vince | Favorita perde | Sfavorita vince | Sfavorita perde |
 |---|---:|---:|---:|---:|
 | Da 0 a 10 compresi: pari | +8 | −8 | +8 | −8 |
 | Oltre 10, fino a 20 | +6 | −10 | +10 | −6 |
@@ -36,13 +36,15 @@ Attaccanti: +1 per gol e −0,5 sotto 5 gol. Difensori: +2 per gol, −0,3 per g
 | Oltre 30, fino a 40 | +2 | −14 | +14 | −2 |
 | Oltre 40 | +1 | −15 | +15 | −1 |
 
-Ogni conferma riceve un ordine successivo allo storico. Modifiche ed eliminazioni ricalcolano tutta la sequenza. `challenge_gap_before` registra la differenza tra medie delle coppie per le nuove partite; il valore informativo originale dello storico Excel viene preservato; `opponent_id` conserva il riferimento all’avversario dello stesso ruolo, senza determinare il bonus. I punti prestazione nel registro restano grezzi; `normalized_performance_delta` include il fattore 4 solo nelle partite arbitro. I conteggi e i totali baseline sono derivati separatamente dal registro per impedire che le presenze Excel diluiscano la nuova media. La tabella nell’app usa la stessa configurazione dell’algoritmo.
+I nuovi ingressi senza Excel partono dall’ELO attivo più basso meno 10 (minimo zero), fissato all’inserimento. Se non ci sono giocatori attivi si usa 100. Non sono ammessi pareggi. I calcoli mantengono la precisione, con arrotondamenti solo in visualizzazione.
 
-I nuovi ingressi partono dall’ELO attivo più basso meno 10 (con minimo zero); la base viene fissata all’inserimento da un trigger DB e mantenuta nei successivi ricalcoli. Questo non abilita registrazioni pubbliche: restano gli account ammessi dall’organizzatore.
+Il riepilogo completo delle formule è in [docs/elo-calcolo-attuale.md](docs/elo-calcolo-attuale.md). Lo storico Excel resta la base originale. Le correzioni dell’arbitro ricostruiscono cronologicamente gli eventi, applicando la policy di ciascuna partita.
 
-CAPOBRANCO/AIRAGHI è attaccante; BRACCONIERE/CHIODINI è difensore. Questa correzione del proprietario prevale sulla nota DIF presente nell’Excel originale. I gol rimangono attribuiti alle stesse persone.
+Il campo storico `normalized_performance_delta` contiene la variazione della media per Excel, ma i punti personali diretti per ELO GAME. `performance_result_delta` include il ±3 solo in Excel. `challenge_gap_before` contiene il gap tra somme squadre nelle nuove partite; per Excel mantiene il dato informativo originale. `opponent_id` resta il riferimento all’avversario dello stesso ruolo, senza determinare la fascia.
 
-La migrazione `2026120101_normalized_elo.sql` aggiunge base iniziale, delta normalizzato e aggregati derivati dal registro eventi; conserva la precisione numerica. `npm run db:recalculate` salva un backup in `elo_recalculation_backups`, sostituisce gli eventi e aggiorna i rating in una sola transazione con lock, senza modificare partite, gol o accessi.
+`npm run db:recalculate -- --preserve-excel` salva un backup, verifica gli eventi Excel e sostituisce solo gli eventi delle partite arbitro, in una transazione con lock. Partite e gol rimangono invariati. La migrazione `2026120101_normalized_elo.sql` conserva la precisione e il supporto alla media originale Excel.
+
+CAPOBRANCO/AIRAGHI è attaccante; BRACCONIERE/CHIODINI è difensore, secondo la correzione del proprietario.
 
 ## Logica del generatore
 

@@ -13,19 +13,23 @@ function outcomeDelta(result: MatchResult): number {
   return 0;
 }
 
-export function eloPerformanceResultDelta(input: EloInput): number {
-  const performance =
+export function eloPersonalPerformance(input: Pick<EloInput, "role" | "goalsScored" | "teamGoalsConceded">): number {
+  return (
     input.role === "striker"
       ? input.goalsScored * SUPERLEGA_ELO_CONFIG.strikerGoalBonus -
         (input.goalsScored < SUPERLEGA_ELO_CONFIG.strikerGoalThreshold ? SUPERLEGA_ELO_CONFIG.strikerUnderThresholdPenalty : 0)
       : input.goalsScored * SUPERLEGA_ELO_CONFIG.defenderGoalBonus -
         input.teamGoalsConceded * SUPERLEGA_ELO_CONFIG.defenderConcededPenalty +
-        (input.teamGoalsConceded < 4 ? SUPERLEGA_ELO_CONFIG.defenderUnderFourConcededBonus : 0);
-
-  return performance + outcomeDelta(input.result);
+        (input.teamGoalsConceded < 4 ? SUPERLEGA_ELO_CONFIG.defenderUnderFourConcededBonus : 0)
+  );
 }
 
-/** Signed home advantage, computed from both lineups before any rating changes. */
+/** Original Excel policy, including its fixed win/loss points. */
+export function eloPerformanceResultDelta(input: EloInput): number {
+  return eloPersonalPerformance(input) + outcomeDelta(input.result);
+}
+
+/** Signed difference between team totals, computed before any rating changes. */
 export function teamEloDifference(match: MatchRecord, players: Player[]): number {
   const byId = new Map(players.map((player) => [player.id, player]));
   const rating = (id: string) => {
@@ -33,8 +37,8 @@ export function teamEloDifference(match: MatchRecord, players: Player[]): number
     if (!player) throw new Error(`Giocatore non trovato: ${id}`);
     return player.currentElo;
   };
-  return (rating(match.home.strikerId) + rating(match.home.defenderId)) / 2
-    - (rating(match.away.strikerId) + rating(match.away.defenderId)) / 2;
+  return (rating(match.home.strikerId) + rating(match.home.defenderId))
+    - (rating(match.away.strikerId) + rating(match.away.defenderId));
 }
 
 export function clampElo(value: number): number {
@@ -100,30 +104,30 @@ export function computeMatchEloDeltas(match: MatchRecord, players: Player[]): Pl
     const conceded = isHome ? awayGoals : homeGoals;
     const result = isHome ? homeResult : awayResult;
 
-    const performanceResultDelta = eloPerformanceResultDelta({
+    const isBaseline = match.ratingPolicy === "baseline";
+    const input: EloInput = {
       role: player.role,
       goalsScored,
       teamGoalsConceded: conceded,
       result,
-    });
+    };
+    const performanceResultDelta = isBaseline ? eloPerformanceResultDelta(input) : eloPersonalPerformance(input);
 
     const challengeDelta = result === "win" ? challengePoints : -challengePoints;
-    const isBaseline = match.ratingPolicy === "baseline";
-    const baselineCount = player.baselineMatches ?? 0;
-    const baselineTotal = player.baselinePerformanceTotal ?? 0;
-    const baselineAverage = baselineCount ? baselineTotal / baselineCount : 0;
-    // Imported games build the original foundation. Only referee games enter the new average.
-    const count = isBaseline ? baselineCount : (player.ratingMatches ?? 0) - baselineCount;
-    const performanceTotal = isBaseline ? baselineTotal : (player.ratingPerformanceTotal ?? 0) - baselineTotal;
-    const challengeTotal = player.ratingChallengeTotal ?? 0;
-    const previousAverage = count ? performanceTotal / count : 0;
-    const nextAverage = (performanceTotal + performanceResultDelta) / (count + 1);
-    const multiplier = isBaseline ? 1 : SUPERLEGA_ELO_CONFIG.performanceMultiplier;
-    const initialElo = player.initialElo ?? (player.currentElo - (isBaseline ? 0 : baselineAverage) - multiplier * previousAverage - challengeTotal);
-    const foundation = isBaseline ? initialElo : clampElo(initialElo + baselineAverage);
-    const normalizedPerformanceDelta = multiplier * (nextAverage - previousAverage);
+    // Only Excel is averaged. Referee matches add personal points and the table result directly.
+    let normalizedPerformanceDelta = performanceResultDelta;
+    let baselineAfter = player.currentElo;
+    if (isBaseline) {
+      const count = player.baselineMatches ?? 0;
+      const total = player.baselinePerformanceTotal ?? 0;
+      const previousAverage = count ? total / count : 0;
+      const nextAverage = (total + performanceResultDelta) / (count + 1);
+      const initialElo = player.initialElo ?? (player.currentElo - previousAverage);
+      normalizedPerformanceDelta = nextAverage - previousAverage;
+      baselineAfter = initialElo + nextAverage;
+    }
     const totalRequestedDelta = normalizedPerformanceDelta + challengeDelta;
-    const eloAfter = clampElo(foundation + multiplier * nextAverage + challengeTotal + challengeDelta);
+    const eloAfter = clampElo(isBaseline ? baselineAfter : player.currentElo + totalRequestedDelta);
 
     return {
       playerId,

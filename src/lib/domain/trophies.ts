@@ -10,7 +10,6 @@ export const SUPERLEGA_ELO_CONFIG = {
   winBonus: 3,
   lossPenalty: 3,
   newcomerOffset: 10,
-  performanceMultiplier: 4,
   challengeBands: [
     { maxGap: 10, label: "Da 0 a 10 compresi: pari", favoriteWin: 8, underdogWin: 8 },
     { maxGap: 20, label: "Oltre 10, fino a 20", favoriteWin: 6, underdogWin: 10 },
@@ -20,7 +19,7 @@ export const SUPERLEGA_ELO_CONFIG = {
   ],
 } as const;
 
-/** Signed advantage of the winning team's pre-match average over the losing team. */
+/** Signed advantage of the winning team's pre-match total over the losing team. */
 export function challengePointsFromGap(winnerAdvantage: number): number {
   if (!Number.isFinite(winnerAdvantage)) throw new Error("Differenza ELO non valida.");
   const band = SUPERLEGA_ELO_CONFIG.challengeBands.find((band) => Math.abs(winnerAdvantage) <= band.maxGap)!;

@@ -178,11 +178,11 @@ export async function getResultsScreen(actor: MatchActor, pool: MatchDatabase = 
     const stored=await requireActor(client,actor);
     if(!stored.is_admin)throw new MatchError(403,"Gestione risultati riservata all’arbitro Roberto.");
     const roster=await client.query<PlayerRow>(`${PLAYER_RATING_SELECT} order by p.animal`);
-    const games=await client.query<MatchRow>("select * from public.matches where status='completed' order by history_order desc nulls last,completed_at desc,id");
+    const games=await client.query<MatchRow & {events: EloEventRow[]}>(`select m.*,coalesce((select jsonb_agg(to_jsonb(e) order by e.player_id) from public.elo_events e where e.match_id=m.id),'[]'::jsonb) as events from public.matches m where m.status='completed' order by m.history_order desc nulls last,m.completed_at desc,m.id`);
     const goals=await client.query<{match_id:string;player_id:string;goals:number}>("select g.* from public.match_goals g join public.matches m on m.id=g.match_id where m.status='completed'");
     const scores=new Map<string,Record<string,number>>();
     for(const row of goals.rows){const score=scores.get(row.match_id)??{};score[row.player_id]=row.goals;scores.set(row.match_id,score);}
-    return {players:playersFromRows(roster.rows),matches:games.rows.map((row)=>({id:row.id,status:row.status,ratingPolicy:row.rating_policy,historyOrder:row.history_order??undefined,home:{strikerId:row.home_striker_id,defenderId:row.home_defender_id},away:{strikerId:row.away_striker_id,defenderId:row.away_defender_id},goals:scores.get(row.id)??{},version:row.version,createdAt:new Date(row.created_at).toISOString(),completedAt:row.completed_at?new Date(row.completed_at).toISOString():undefined,seasonId:row.season_id,canUndo:false,eloDeltas:[]}))};
+    return {players:playersFromRows(roster.rows),matches:games.rows.map((row)=>({id:row.id,status:row.status,ratingPolicy:row.rating_policy,historyOrder:row.history_order??undefined,home:{strikerId:row.home_striker_id,defenderId:row.home_defender_id},away:{strikerId:row.away_striker_id,defenderId:row.away_defender_id},goals:scores.get(row.id)??{},version:row.version,createdAt:new Date(row.created_at).toISOString(),completedAt:row.completed_at?new Date(row.completed_at).toISOString():undefined,seasonId:row.season_id,canUndo:false,eloDeltas:row.events.map(eloDeltaFromRow)}))};
   },true);
 }
 

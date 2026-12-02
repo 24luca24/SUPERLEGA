@@ -1,5 +1,5 @@
 {
-  "ratingPolicy": "Fondamento Excel originale: base 100 + media originale; solo le partite arbitro aggiungono media x4 e sfide per fasce tra medie coppie",
+  "ratingPolicy": "Fondamento Excel originale: 100 + media personale; partite arbitro cumulative con punti personali + tabella basata sulle somme ELO delle squadre",
   "sourceSha256": "8c0ec5bf3295d79c793f25b65eb611fc58db6a2103de41628c731b8c71e686e2",
   "ordering": "Ordine delle righe confermato dal proprietario",
   "completedMatches": 30,

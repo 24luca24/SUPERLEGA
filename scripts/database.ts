@@ -131,7 +131,7 @@ async function recalculateDatabase(client: PoolClient) {
   const seasons = await client.query("select distinct season_id from public.matches where status='completed'");
   if (seasons.rowCount && seasons.rowCount > 1) throw new Error("Ricalcolo multi-stagione da configurare prima di procedere.");
   await client.query(`insert into public.elo_recalculation_backups(reason,previous_state)
-    select 'ELO: fondamento Excel originale invariato; media sole partite arbitro x4 e sfide tra medie coppie', jsonb_build_object(
+    select 'ELO GAME: punti personali e tabella cumulativi, differenza tra somme squadre; fondamento Excel originale', jsonb_build_object(
       'players',coalesce((select jsonb_agg(jsonb_build_object('id',id,'current_elo',current_elo,'initial_elo',initial_elo)) from public.players),'[]'::jsonb),
       'events',coalesce((select jsonb_agg(to_jsonb(e)) from public.elo_events e),'[]'::jsonb),
       'policies',coalesce((select jsonb_agg(jsonb_build_object('id',id,'rating_policy',rating_policy)) from public.matches),'[]'::jsonb))`);
@@ -148,9 +148,12 @@ async function recalculateDatabase(client: PoolClient) {
   const calculated = recalculateHistory(matches,players);
   let restoredBaseline: Record<string, unknown>[] | undefined;
   let originalEventsJson: string | undefined;
-  if (process.argv.includes("--restore-excel-foundation")) {
+  const preserveExcel = process.argv.includes("--preserve-excel");
+  if (preserveExcel || process.argv.includes("--restore-excel-foundation")) {
     const backup = await client.query<{ events_json: string }>(
-      "select (previous_state->'events')::text as events_json from public.elo_recalculation_backups where reason like 'ELO v2: media prestazione/risultato x4,%' order by created_at limit 1",
+      preserveExcel
+        ? "select coalesce(jsonb_agg(to_jsonb(e)),'[]'::jsonb)::text as events_json from public.elo_events e join public.matches m on m.id=e.match_id where m.rating_policy='baseline' and m.status='completed'"
+        : "select (previous_state->'events')::text as events_json from public.elo_recalculation_backups where reason like 'ELO v2: media prestazione/risultato x4,%' order by created_at limit 1",
     );
     if (!backup.rows[0]) throw new Error("Backup precedente al moltiplicatore Excel non trovato: ripristino annullato.");
     const baselineIds = new Set(matches.filter((match) => match.ratingPolicy === "baseline").map((match) => match.id));
@@ -171,10 +174,12 @@ async function recalculateDatabase(client: PoolClient) {
         !Number.isFinite(Number(original[column])) || Math.abs(Number(original[column]) - event[field]) > 1e-8,
       )) throw new Error("I valori Excel originali non coincidono con il calcolo: ripristino annullato.");
     }
-    console.log(`Verificati ${baselineEvents.length} eventi Excel contro il backup precedente: valori originali identici.`);
+    console.log(`Verificati ${baselineEvents.length} eventi Excel: valori originali identici${preserveExcel ? ", preservati senza riscrittura" : " al backup precedente"}.`);
   }
-  await client.query("delete from public.elo_events");
-  if (restoredBaseline) await client.query(
+  await client.query(preserveExcel
+    ? "delete from public.elo_events e using public.matches m where m.id=e.match_id and m.rating_policy<>'baseline'"
+    : "delete from public.elo_events");
+  if (restoredBaseline && !preserveExcel) await client.query(
     "insert into public.elo_events select e.* from jsonb_populate_recordset(null::public.elo_events,$1::jsonb) e join public.matches m on m.id=e.match_id where m.rating_policy='baseline' and m.status='completed'",
     [originalEventsJson],
   );
@@ -182,7 +187,7 @@ async function recalculateDatabase(client: PoolClient) {
   const baselineIds = new Set(restoredBaseline?.map((event) => String(event.match_id)));
   for(const e of calculated.events.filter((event) => !baselineIds.has(event.matchId))) await client.query(`insert into public.elo_events(match_id,player_id,opponent_id,elo_before,performance_result_delta,challenge_gap_before,challenge_delta,total_requested_delta,actual_delta,elo_after,normalized_performance_delta)
     values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,[e.matchId,e.playerId,e.opponentId,e.eloBefore,e.performanceResultDelta,e.challengeGapBefore,e.challengeDelta,e.totalRequestedDelta,e.actualDelta,e.eloAfter,e.normalizedPerformanceDelta]);
-  console.log(`Ricalcolate ${matches.length} partite e ${calculated.events.length} eventi. Salvata copia dei precedenti ELO/eventi. Fondamento Excel originale senza moltiplicatore; media x4 e sfide per fasce solo sulle partite arbitro.`);
+  console.log(`Verificate ${matches.length} partite e ${calculated.events.length} eventi. Backup salvato. ELO GAME: punti personali diretti + risultato da tabella sulle somme delle squadre, senza normalizzazione o moltiplicatori.`);
 }
 
 async function main() {
@@ -201,7 +206,7 @@ try {
       return {id:`excel-row-${m.sourceRow}`, status:"completed", ratingPolicy:"baseline", home:team(m.participants.slice(0,2)), away:team(m.participants.slice(2)), goals:Object.fromEntries(m.participants.map((id,i) => [id,m.goals[i]!])), historyOrder:m.sourceRow, createdAt:"", seasonId:"excel", version:1};
     });
     const result=recalculateHistory(matches,players);
-    const output={ratingPolicy:"Fondamento Excel originale: base 100 + media originale; solo le partite arbitro aggiungono media x4 e sfide per fasce tra medie coppie",sourceSha256:workbook.sha256, ordering:"Ordine delle righe confermato dal proprietario", completedMatches:matches.length, excludedMatches:workbook.matches.length-matches.length, events:result.events.length, players:result.players.sort((a,b)=>b.currentElo-a.currentElo).map((p)=>({legacyName:p.id,username:p.animal,role:p.role,elo:p.currentElo,matches:p.ratingMatches,performanceTotal:p.ratingPerformanceTotal}))};
+    const output={ratingPolicy:"Fondamento Excel originale: 100 + media personale; partite arbitro cumulative con punti personali + tabella basata sulle somme ELO delle squadre",sourceSha256:workbook.sha256, ordering:"Ordine delle righe confermato dal proprietario", completedMatches:matches.length, excludedMatches:workbook.matches.length-matches.length, events:result.events.length, players:result.players.sort((a,b)=>b.currentElo-a.currentElo).map((p)=>({legacyName:p.id,username:p.animal,role:p.role,elo:p.currentElo,matches:p.ratingMatches,performanceTotal:p.ratingPerformanceTotal}))};
     writeFileSync("data/imports/elo-preview.json", JSON.stringify(output,null,2)+"\n");
     console.log(`Calcolati ${matches.length} risultati, ${result.events.length} eventi ELO. Report: data/imports/elo-preview.json`);
     return;

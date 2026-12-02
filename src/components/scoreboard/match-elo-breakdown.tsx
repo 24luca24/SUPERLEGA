@@ -43,17 +43,17 @@ export function MatchEloBreakdown({ match, role, playerName, delta, deltas }: Pr
     performance.push({ label: "Gol subiti dalla squadra", calculation: `${conceded} × −${rules.defenderConcededPenalty.toLocaleString("it-IT")}`, points: -conceded * rules.defenderConcededPenalty });
     performance.push({ label: "Bonus difesa", calculation: conceded < 4 ? "Meno di 4 gol subiti" : "Almeno 4 gol subiti", points: conceded < 4 ? rules.defenderUnderFourConcededBonus : 0 });
   }
-  performance.push({ label: "Risultato", calculation: won ? "Vittoria" : "Sconfitta", points: won ? rules.winBonus : -rules.lossPenalty });
+  if (isBaseline) performance.push({ label: "Risultato", calculation: won ? "Vittoria" : "Sconfitta", points: won ? rules.winBonus : -rules.lossPenalty });
 
   // Use the event's pre-match snapshot, including after saving: current ratings may already have changed.
   const before = new Map(deltas.map((event) => [event.playerId, event.eloBefore]));
   const hasTeamSnapshot = [...ownIds, ...opponentIds].every((id) => before.has(id));
-  const average = (ids: string[]) => ids.reduce((sum, id) => sum + before.get(id)!, 0) / ids.length;
-  const ownAverage = hasTeamSnapshot ? average(ownIds) : 0;
-  const opponentAverage = hasTeamSnapshot ? average(opponentIds) : 0;
-  const gap = Math.abs(ownAverage - opponentAverage);
+  const total = (ids: string[]) => ids.reduce((sum, id) => sum + before.get(id)!, 0);
+  const ownTotal = hasTeamSnapshot ? total(ownIds) : 0;
+  const opponentTotal = hasTeamSnapshot ? total(opponentIds) : 0;
+  const gap = Math.abs(ownTotal - opponentTotal);
   const band = rules.challengeBands.find((band) => gap <= band.maxGap)!;
-  const standing = gap <= rules.challengeBands[0].maxGap ? "Coppie alla pari" : ownAverage > opponentAverage ? "La tua coppia era favorita" : "La tua coppia era sfavorita";
+  const standing = gap <= rules.challengeBands[0].maxGap ? "Coppie alla pari" : ownTotal > opponentTotal ? "La tua coppia era favorita" : "La tua coppia era sfavorita";
   const minimumEffect = delta.actualDelta - delta.totalRequestedDelta;
 
   return (
@@ -64,7 +64,7 @@ export function MatchEloBreakdown({ match, role, playerName, delta, deltas }: Pr
       </summary>
       <div className="space-y-4 pb-1 text-sm">
         <section aria-label={`Punti partita di ${playerName}`}>
-          <h4 className="text-lg">1. Punti della partita</h4>
+          <h4 className="text-lg">{isBaseline ? "1. Punti della partita" : "1. Punti personali"}</h4>
           <dl className="mt-2 space-y-2">
             {performance.map((row) => (
               <div key={row.label} className="flex items-start justify-between gap-3">
@@ -73,34 +73,34 @@ export function MatchEloBreakdown({ match, role, playerName, delta, deltas }: Pr
               </div>
             ))}
             <div className="flex justify-between gap-3 border-t border-white/10 pt-2 font-semibold">
-              <dt>Totale punti partita</dt><dd className="tabular-nums">{signed(delta.performanceResultDelta)}</dd>
+              <dt>{isBaseline ? "Totale punti partita" : "Totale punti personali"}</dt><dd className="tabular-nums">{signed(delta.performanceResultDelta)}</dd>
             </div>
           </dl>
         </section>
-        <section aria-label={`Effetto media di ${playerName}`}>
-          <h4 className="text-lg">2. Effetto della media</h4>
+        <section aria-label={`Contributo prestazione di ${playerName}`}>
+          <h4 className="text-lg">{isBaseline ? "2. Effetto della media" : "2. Punti applicati all’ELO"}</h4>
           <p className="mt-1 text-xs leading-5 text-text-muted">
-            {isBaseline ? "Lo storico Excel usa la media originale, senza moltiplicatore." : <>I punti partita aggiornano la media delle sole partite dell’arbitro. Il contributo ELO è {rules.performanceMultiplier} × (nuova media − media precedente), non {rules.performanceMultiplier} × i punti di questa partita. Alla prima nuova partita la media precedente è zero. La base Excel resta invariata.</>}
+            {isBaseline ? "Lo storico Excel usa la media originale, senza moltiplicatore." : "I punti personali di questa partita si sommano direttamente all’ELO precedente. Non vengono divisi per le presenze né moltiplicati. Il risultato è premiato o penalizzato dalla tabella, senza aggiungere anche il ±3 dello storico Excel."}
           </p>
-          <p className="mt-2 flex justify-between gap-3"><span>Variazione {isBaseline ? "media storica" : `media ×${rules.performanceMultiplier}`}</span><strong className={`tabular-nums ${color(delta.normalizedPerformanceDelta)}`}>{signed(delta.normalizedPerformanceDelta)}</strong></p>
+          <p className="mt-2 flex justify-between gap-3"><span>{isBaseline ? "Variazione media storica" : "Punti personali applicati"}</span><strong className={`tabular-nums ${color(delta.normalizedPerformanceDelta)}`}>{signed(delta.normalizedPerformanceDelta)}</strong></p>
         </section>
         <section aria-label={`Sfida di ${playerName}`}>
           <h4 className="text-lg">3. Sfida tra coppie</h4>
           {isBaseline ? <p className="mt-1 text-xs text-text-muted">Nessuna sfida applicata allo storico Excel.</p> : hasTeamSnapshot && <>
             <dl className="mt-2 space-y-1 text-xs text-text-muted">
-              <div className="flex justify-between gap-3"><dt>Media della tua coppia prima</dt><dd className="shrink-0 tabular-nums">{number(ownAverage)}</dd></div>
-              <div className="flex justify-between gap-3"><dt>Media avversari prima</dt><dd className="shrink-0 tabular-nums">{number(opponentAverage)}</dd></div>
+              <div className="flex justify-between gap-3"><dt>Totale ELO della tua squadra prima</dt><dd className="shrink-0 tabular-nums">{number(ownTotal)}</dd></div>
+              <div className="flex justify-between gap-3"><dt>Totale ELO avversari prima</dt><dd className="shrink-0 tabular-nums">{number(opponentTotal)}</dd></div>
               <div className="flex justify-between gap-3"><dt>Differenza ELO</dt><dd className="shrink-0 tabular-nums">{number(gap)}</dd></div>
             </dl>
             <p className="mt-2 text-xs text-text-muted">{standing} · Fascia: {band.label}.</p>
           </>}
           <p className="mt-2 flex justify-between gap-3"><span>{won ? "Bonus sfida" : "Penalità sfida"}</span><strong className={`tabular-nums ${color(delta.challengeDelta)}`}>{signed(delta.challengeDelta)}</strong></p>
-          {!isBaseline && <p className="mt-1 text-xs text-text-muted">Stesso importo per entrambi i compagni; non viene diviso per le presenze né moltiplicato per {rules.performanceMultiplier}.</p>}
+          {!isBaseline && <p className="mt-1 text-xs text-text-muted">Stesso importo per entrambi i compagni; si somma direttamente ai punti personali.</p>}
         </section>
         <section aria-label={`Variazione ELO totale di ${playerName}`} className="rounded-lg border border-white/10 bg-panel p-3">
           <dl className="space-y-2">
             <div className="flex justify-between gap-3"><dt>ELO prima</dt><dd className="tabular-nums">{number(delta.eloBefore)}</dd></div>
-            <div className="flex justify-between gap-3"><dt>Effetto media</dt><dd className="tabular-nums">{signed(delta.normalizedPerformanceDelta)}</dd></div>
+            <div className="flex justify-between gap-3"><dt>{isBaseline ? "Effetto media storica" : "Punti personali"}</dt><dd className="tabular-nums">{signed(delta.normalizedPerformanceDelta)}</dd></div>
             <div className="flex justify-between gap-3"><dt>Effetto sfida</dt><dd className="tabular-nums">{signed(delta.challengeDelta)}</dd></div>
             {Math.abs(minimumEffect) > 1e-8 && <div className="flex justify-between gap-3"><dt>Effetto del minimo zero</dt><dd className="tabular-nums">{signed(minimumEffect)}</dd></div>}
             <div className="flex justify-between gap-3 border-t border-white/10 pt-2 font-semibold"><dt>ELO dopo</dt><dd className="tabular-nums">{number(delta.eloAfter)}</dd></div>

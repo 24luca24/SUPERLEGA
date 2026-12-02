@@ -98,7 +98,7 @@ async function main() {
     for (const historyGame of historyGames) {
       if (!historyGame) continue;
       const card = page.locator(`[data-match-id="${historyGame.id}"]`);
-      const historyEvents = seedRatings.events.filter((event) => event.matchId === historyGame.id);
+      const historyEvents = historyGame.eloDeltas;
       const signedHistory = (value: number) => {
         const rounded = Math.abs(value) < 0.005 ? 0 : value;
         return `${rounded > 0 ? "+" : rounded < 0 ? "−" : ""}${Math.abs(rounded).toLocaleString("it-IT", {minimumFractionDigits:2,maximumFractionDigits:2})}`;
@@ -111,7 +111,7 @@ async function main() {
       await playerSummaries.first().waitFor();
       assert.equal(await playerSummaries.count(), 4);
       await playerSummaries.first().click();
-      await card.getByRole("heading", {name:"1. Punti della partita",exact:true}).first().waitFor();
+      await card.getByRole("heading", {name:historyGame.ratingPolicy==="baseline"?"1. Punti della partita":"1. Punti personali",exact:true}).first().waitFor();
       assert.equal(await card.locator("article").count(), 4, "Aprire un calcolo individuale non deve chiudere la partita.");
       for (const event of historyEvents) {
         const playerCard = card.locator(`[data-player-id="${event.playerId}"]`);
@@ -196,7 +196,7 @@ async function main() {
     assert.equal(await breakdowns.count(), 4, "Ogni giocatore deve avere il proprio dettaglio ELO.");
     await breakdowns.first().focus();
     await breakdowns.first().press("Enter");
-    await page.getByRole("heading", { name: "1. Punti della partita", exact: true }).first().waitFor();
+    await page.getByRole("heading", { name: "1. Punti personali", exact: true }).first().waitFor();
     await page.setViewportSize({ width: 320, height: 740 });
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth && [...document.querySelectorAll("article")].every((card) => card.scrollWidth <= card.clientWidth)), "Il dettaglio ELO deve restare leggibile a 320 px.");
     await page.setViewportSize({ width: 390, height: 844 });
@@ -216,14 +216,14 @@ async function main() {
       await page.getByLabel(`Calcolo ELO di ${player.displayName}`, { exact: true }).click();
       const total = page.getByLabel(`Variazione ELO totale di ${player.displayName}`, { exact: true });
       assert.equal(await total.locator("dd").last().innerText(), signedElo(delta.actualDelta));
-      const media = page.getByLabel(`Effetto media di ${player.displayName}`, { exact: true });
+      const media = page.getByLabel(`Contributo prestazione di ${player.displayName}`, { exact: true });
       assert.equal(await media.locator("strong").innerText(), signedElo(delta.normalizedPerformanceDelta));
       const challenge = page.getByLabel(`Sfida di ${player.displayName}`, { exact: true });
       assert.equal(await challenge.locator("strong").innerText(), signedElo(delta.challengeDelta));
       const teamIds: string[] = [savedGame.home.strikerId, savedGame.home.defenderId].includes(player.id)
         ? [savedGame.home.strikerId, savedGame.home.defenderId] : [savedGame.away.strikerId, savedGame.away.defenderId];
-      const expectedAverage: number = teamIds.reduce((sum, id) => sum + savedGame.eloDeltas.find((event) => event.playerId === id)!.eloBefore, 0) / 2;
-      assert.equal(await challenge.locator("dd").first().innerText(), expectedAverage.toLocaleString("it-IT", {minimumFractionDigits:2,maximumFractionDigits:2}));
+      const expectedTotal: number = teamIds.reduce((sum, id) => sum + savedGame.eloDeltas.find((event) => event.playerId === id)!.eloBefore, 0);
+      assert.equal(await challenge.locator("dd").first().innerText(), expectedTotal.toLocaleString("it-IT", {minimumFractionDigits:2,maximumFractionDigits:2}));
     }
     const totals = await sql.query<{ games: number; events: number }>("select (select count(*)::int from public.matches where status='completed') games,(select count(*)::int from public.elo_events) events");
     assert.deepEqual(totals.rows[0], { games: realResults.matches.length+1, events: seedRatings.events.length+4 });

@@ -110,8 +110,8 @@ describe("partita live su PostgreSQL", () => {
     const players = (await sql.query<{ id: string; current_elo: string }>("select id,current_elo from public.players")).rows;
     for (const event of done.eloDeltas) expect(Number(players.find((p) => p.id === event.playerId)?.current_elo)).toBeCloseTo(event.eloAfter, 8);
   });
-  it("salva il gap tra medie coppie e riconcilia la vittoria sfavorita con il ricalcolo", async () => {
-    const ratings = [160, 90, 100, 100]; // Medie 125 e 100: gap 25, diverso dai gap per ruolo.
+  it("salva il gap tra somme squadre e riconcilia la vittoria sfavorita con il ricalcolo", async () => {
+    const ratings = [135, 90, 100, 100]; // Somme 225 e 200: gap 25, diverso dai gap per ruolo.
     for (const [index, id] of ids.entries()) {
       await sql.query("update public.players set current_elo=$1,initial_elo=$1 where id=$2", [ratings[index], id]);
     }
@@ -154,8 +154,8 @@ describe("partita live su PostgreSQL", () => {
     const done = await changeLiveMatch(owner, game.id, { kind: "finalize", mutationId: randomUUID(), version: 10 }, pool);
     const striker = done.eloDeltas.find((event) => event.playerId === ids[0])!;
     expect(striker.eloBefore).toBe(106.5);
-    expect(striker.normalizedPerformanceDelta).toBe(26);
-    expect(striker.eloAfter).toBe(140.5);
+    expect(striker.normalizedPerformanceDelta).toBe(3.5);
+    expect(striker.eloAfter).toBe(116);
     expect((await sql.query("select * from public.elo_events where match_id=$1 order by player_id", [imported.id])).rows).toEqual(before);
     const rebuilt = recalculateHistory([imported, done], roster);
     for (const event of done.eloDeltas) expect(rebuilt.players.find((player) => player.id === event.playerId)?.currentElo).toBeCloseTo(event.eloAfter, 8);
