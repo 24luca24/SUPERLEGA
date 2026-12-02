@@ -26,6 +26,7 @@ async function Standings() {
               <tr>
                 <th scope="col" className="w-8 py-3">#</th>
                 <th scope="col" className="py-3">Coppia</th>
+                <th scope="col" className="w-16 py-3 text-right">Partite</th>
                 <th scope="col" className="w-14 py-3 text-right">Punti</th>
               </tr>
             </thead>
@@ -36,6 +37,7 @@ async function Standings() {
                   <td className="space-y-1 py-3 pr-2 font-medium [overflow-wrap:anywhere]">
                     {row.members.map((id) => <span key={id} className="block">{name(id)}</span>)}
                   </td>
+                  <td className="py-3 text-right tabular-nums text-text-muted">{row.matches}</td>
                   <td className="py-3 text-right text-xl font-bold tabular-nums text-gold">{row.points}</td>
                 </tr>
               ))}
