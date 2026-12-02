@@ -1,5 +1,5 @@
 import { SUPERLEGA_ELO_CONFIG, challengePointsFromGap } from "./trophies";
-import type { EloInput, MatchRecord, MatchResult, Player, PlayerEloDelta } from "@/types/domain";
+import type { EloInput, MatchRecord, MatchResult, Player, PlayerEloDelta, RatingPolicy } from "@/types/domain";
 
 function outcomeDelta(result: MatchResult): number {
   if (result === "win") {
@@ -47,11 +47,15 @@ export function newEntrantElo(players: Player[]): number {
 }
 
 /** Keep raw points for the next average; never average already averaged ratings. */
-export function applyMatchEloDelta(player: Player, delta: PlayerEloDelta): void {
+export function applyMatchEloDelta(player: Player, delta: PlayerEloDelta, policy: RatingPolicy = "standard"): void {
   player.initialElo ??= player.currentElo;
   player.ratingMatches = (player.ratingMatches ?? 0) + 1;
   player.ratingPerformanceTotal = (player.ratingPerformanceTotal ?? 0) + delta.performanceResultDelta;
   player.ratingChallengeTotal = (player.ratingChallengeTotal ?? 0) + delta.challengeDelta;
+  if (policy === "baseline") {
+    player.baselineMatches = (player.baselineMatches ?? 0) + 1;
+    player.baselinePerformanceTotal = (player.baselinePerformanceTotal ?? 0) + delta.performanceResultDelta;
+  }
   player.currentElo = delta.eloAfter;
 }
 
@@ -104,16 +108,22 @@ export function computeMatchEloDeltas(match: MatchRecord, players: Player[]): Pl
     });
 
     const challengeDelta = result === "win" ? challengePoints : -challengePoints;
-    const count = player.ratingMatches ?? 0;
-    const performanceTotal = player.ratingPerformanceTotal ?? 0;
+    const isBaseline = match.ratingPolicy === "baseline";
+    const baselineCount = player.baselineMatches ?? 0;
+    const baselineTotal = player.baselinePerformanceTotal ?? 0;
+    const baselineAverage = baselineCount ? baselineTotal / baselineCount : 0;
+    // Imported games build the original foundation. Only referee games enter the new average.
+    const count = isBaseline ? baselineCount : (player.ratingMatches ?? 0) - baselineCount;
+    const performanceTotal = isBaseline ? baselineTotal : (player.ratingPerformanceTotal ?? 0) - baselineTotal;
     const challengeTotal = player.ratingChallengeTotal ?? 0;
     const previousAverage = count ? performanceTotal / count : 0;
     const nextAverage = (performanceTotal + performanceResultDelta) / (count + 1);
-    const multiplier = SUPERLEGA_ELO_CONFIG.performanceMultiplier;
-    const initialElo = player.initialElo ?? (player.currentElo - multiplier * previousAverage - challengeTotal);
+    const multiplier = isBaseline ? 1 : SUPERLEGA_ELO_CONFIG.performanceMultiplier;
+    const initialElo = player.initialElo ?? (player.currentElo - (isBaseline ? 0 : baselineAverage) - multiplier * previousAverage - challengeTotal);
+    const foundation = isBaseline ? initialElo : clampElo(initialElo + baselineAverage);
     const normalizedPerformanceDelta = multiplier * (nextAverage - previousAverage);
     const totalRequestedDelta = normalizedPerformanceDelta + challengeDelta;
-    const eloAfter = clampElo(initialElo + multiplier * nextAverage + challengeTotal + challengeDelta);
+    const eloAfter = clampElo(foundation + multiplier * nextAverage + challengeTotal + challengeDelta);
 
     return {
       playerId,

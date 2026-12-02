@@ -20,7 +20,7 @@ export function validateHistoricalMatch(match: MatchRecord, players: Player[]) {
 /** Imported matches use confirmed source order; subsequent matches use completion time + id. */
 export function recalculateHistory(matches: HistoricalMatch[], roster: Player[]) {
   if (new Set(roster.map((p) => p.id)).size !== roster.length) throw new Error("Roster duplicato.");
-  const players: Player[] = roster.map((p) => ({ ...p, initialElo: p.initialElo ?? SUPERLEGA_ELO_CONFIG.baseElo, currentElo: p.initialElo ?? SUPERLEGA_ELO_CONFIG.baseElo, ratingMatches: 0, ratingPerformanceTotal: 0, ratingChallengeTotal: 0 }));
+  const players: Player[] = roster.map((p) => ({ ...p, initialElo: p.initialElo ?? SUPERLEGA_ELO_CONFIG.baseElo, currentElo: p.initialElo ?? SUPERLEGA_ELO_CONFIG.baseElo, ratingMatches: 0, ratingPerformanceTotal: 0, ratingChallengeTotal: 0, baselineMatches: 0, baselinePerformanceTotal: 0 }));
   const official = matches.filter((m) => m.status === "completed");
   if (new Set(official.map((m) => m.id)).size !== official.length) throw new Error("Partita duplicata.");
   official.forEach((match) => {
@@ -39,7 +39,10 @@ export function recalculateHistory(matches: HistoricalMatch[], roster: Player[])
     return Date.parse(a.completedAt!) - Date.parse(b.completedAt!) || a.id.localeCompare(b.id);
   });
   const events: HistoricalEvent[] = [];
+  let standardStarted = false;
   for (const match of official) {
+    if (match.ratingPolicy === "baseline" && standardStarted) throw new Error("Lo storico Excel deve precedere le partite dell’arbitro.");
+    if (match.ratingPolicy !== "baseline") standardStarted = true;
     const deltas = computeMatchEloDeltas(match, players);
     const challengeGapBefore = Math.abs(teamEloDifference(match, players));
     // Snapshot all opponents before updating any of the four ratings.
@@ -47,9 +50,13 @@ export function recalculateHistory(matches: HistoricalMatch[], roster: Player[])
       const opponentId = delta.playerId === match.home.strikerId ? match.away.strikerId
         : delta.playerId === match.away.strikerId ? match.home.strikerId
           : delta.playerId === match.home.defenderId ? match.away.defenderId : match.home.defenderId;
-      events.push({ ...delta, matchId: match.id, opponentId, challengeGapBefore });
+      // Preserve the original imported ledger, including its informational role gap.
+      const gap = match.ratingPolicy === "baseline"
+        ? Math.abs(delta.eloBefore - players.find((p) => p.id === opponentId)!.currentElo)
+        : challengeGapBefore;
+      events.push({ ...delta, matchId: match.id, opponentId, challengeGapBefore: gap });
     }
-    for (const delta of deltas) applyMatchEloDelta(players.find((p) => p.id === delta.playerId)!, delta);
+    for (const delta of deltas) applyMatchEloDelta(players.find((p) => p.id === delta.playerId)!, delta, match.ratingPolicy);
   }
   return { players, events };
 }

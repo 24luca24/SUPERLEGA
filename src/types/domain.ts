@@ -16,6 +16,8 @@ export interface Player {
   ratingMatches?: number;
   ratingPerformanceTotal?: number;
   ratingChallengeTotal?: number;
+  baselineMatches?: number;
+  baselinePerformanceTotal?: number;
 }
 
 export interface TeamLineup {

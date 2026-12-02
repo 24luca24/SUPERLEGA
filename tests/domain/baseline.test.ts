@@ -17,14 +17,14 @@ describe("storico Excel come base per nuove partite", () => {
     expect(twice.players[0].ratingMatches).toBe(2);
     expect(twice.events.find((e)=>e.matchId==="second"&&e.playerId==="s1")?.normalizedPerformanceDelta).toBe(0);
   });
-  it("ricalcola la media anche nelle nuove partite senza dividere gli scambi sfida", () => {
+  it("le nuove partite aggiornano una media separata senza alterare la base Excel", () => {
     const next = {...baseline,id:"new-loss",ratingPolicy:"standard" as const,historyOrder:2,goals:{s1:0,d1:0,s2:6,d2:0}};
     const result = recalculateHistory([baseline,next],players);
     const event = result.events.find((e)=>e.matchId===next.id&&e.playerId==="s1")!;
     expect(event.performanceResultDelta).toBe(-3.5);
-    expect(event.normalizedPerformanceDelta).toBe(-20);
-    expect(event.challengeDelta).toBe(-14);
-    expect(event.eloAfter).toBe(92); // 100 + 4 * (6.5 - 3.5) / 2 - 14
+    expect(event.normalizedPerformanceDelta).toBe(-14);
+    expect(event.challengeDelta).toBe(-8);
+    expect(event.eloAfter).toBe(84.5); // Base Excel 106.5 + 4 * (-3.5) - 8
   });
   it("fissa la base dei nuovi ingressi e mantiene il limite zero", () => {
     const entrants=players.map((p)=>({...p,currentElo:96.66666666666667}));
@@ -39,16 +39,16 @@ describe("storico Excel come base per nuove partite", () => {
   it("lo storico applica prestazione e risultato senza sfide", () => {
     const result = recalculateHistory([baseline], players);
     expect(result.events.every((event) => event.challengeDelta === 0)).toBe(true);
-    expect(result.players.find((p) => p.id === "s1")?.currentElo).toBe(126);
-    expect(result.players.find((p) => p.id === "d1")?.currentElo).toBeCloseTo(123.2, 8);
+    expect(result.players.find((p) => p.id === "s1")?.currentElo).toBe(106.5);
+    expect(result.players.find((p) => p.id === "d1")?.currentElo).toBeCloseTo(105.8, 8);
   });
   it("una partita nuova eredita la base Excel e applica le sfide senza duplicare lo storico", () => {
     const match: HistoricalMatch = { ...baseline, id: "new", ratingPolicy: "standard", historyOrder: undefined, completedAt: "2026-11-18T13:00:00Z" };
     const result = recalculateHistory([match, baseline], players);
     const next = result.events.find((e) => e.matchId === "new" && e.playerId === "s1")!;
-    expect(next.eloBefore).toBe(126);
-    expect(next.challengeDelta).toBe(2);
-    expect(next.eloAfter).toBe(128);
+    expect(next.eloBefore).toBe(106.5);
+    expect(next.challengeDelta).toBe(8);
+    expect(next.eloAfter).toBe(140.5);
     expect(result.events.filter((e) => e.matchId === "excel").every((e) => e.challengeDelta === 0)).toBe(true);
     expect(createDraftMatch({ id: "draft", home: baseline.home, away: baseline.away, seasonId: "season" }).ratingPolicy).toBe("standard");
   });
@@ -57,6 +57,29 @@ describe("storico Excel come base per nuove partite", () => {
     const result = recalculateHistory(games, players);
     expect(result.players.find((p) => p.id === "d1")?.currentElo).toBe(0);
     expect(result.events.every((e) => e.challengeDelta === 0 && e.eloAfter >= 0)).toBe(true);
+  });
+  it("le nuove regole non cambiano alcun evento Excel e le presenze Excel non diluiscono i nuovi punti", () => {
+    const imported = Array.from({ length: 10 }, (_, index) => ({ ...baseline, id: `excel-${index}`, historyOrder: index + 1 }));
+    const foundation = recalculateHistory(imported, players);
+    const official = { ...baseline, id: "referee", ratingPolicy: "standard" as const, historyOrder: 11 };
+    const withNewMatch = recalculateHistory([...imported, official], players);
+    expect(withNewMatch.events.filter((event) => event.matchId !== official.id)).toEqual(foundation.events);
+    const next = withNewMatch.events.find((event) => event.matchId === official.id && event.playerId === "s1")!;
+    expect(next.eloBefore).toBe(106.5);
+    expect(next.normalizedPerformanceDelta).toBe(26); // 4 * 6.5, not divided by 11.
+    expect(next.eloAfter).toBe(140.5);
+    const reconstructed = recalculateHistory([...imported, official], withNewMatch.players);
+    expect(reconstructed).toEqual(withNewMatch);
+  });
+  it("una nuova prestazione identica mantiene la nuova media, aggiungendo solo la sfida", () => {
+    const first = { ...baseline, id: "new-1", ratingPolicy: "standard" as const, historyOrder: 2 };
+    const second = { ...first, id: "new-2", historyOrder: 3 };
+    const result = recalculateHistory([baseline, first, second], players);
+    const event = result.events.find((event) => event.matchId === second.id && event.playerId === "s1")!;
+    expect(event.normalizedPerformanceDelta).toBe(0);
+    expect(event.actualDelta).toBe(event.challengeDelta);
+    expect(result.players[0].baselineMatches).toBe(1);
+    expect(result.players[0].baselinePerformanceTotal).toBe(6.5);
   });
   it("normalizza i 30 risultati reali usando le sole presenze concluse", () => {
     const importedPlayers: Player[] = roster.map((p) => ({ id: p.legacyName, animal: p.username, city: "", displayName: p.username, role: p.role as Role, active: true, currentElo: 100 }));
@@ -68,6 +91,6 @@ describe("storico Excel come base per nuove partite", () => {
     expect(result.events).toHaveLength(120);
     expect(result.events.every((e) => e.challengeDelta === 0)).toBe(true);
     const expected: Record<string, number> = { AIRAGHI: 100+96.5/11, VOLPARI: 100+79/8, PETILLO: 100+62.5/11, CILIBERTO: 100+61.5/10, BOTARELLI: 100+63.3/8, CHIODINI: 100+40.3/11, TARENZI: 100+23.5/8, BAGGETTO: 100+24.5/8, TRENTADUE: 100+14.5/11, BOLGIANI: 100+5.8/6, TAGLIAFERRI: 100+8.2/10, BRESCIANI: 100+3.5/6, ASTEGIANO: 100-5/6, DEIDIER: 100-20/6 };
-    result.players.forEach((p) => expect(p.currentElo).toBeCloseTo(100 + 4 * (expected[p.id] - 100), 8));
+    result.players.forEach((p) => expect(p.currentElo).toBeCloseTo(expected[p.id], 8));
   });
 });

@@ -8,12 +8,15 @@ export function EloRules() {
       <summary className="cursor-pointer">Come funziona l’ELO?</summary>
       <div className="mt-4 space-y-4 text-sm leading-6 text-text-muted">
         <p className="rounded-xl bg-panel-soft p-3 font-semibold text-text-primary">
-          ELO = base iniziale + {rules.performanceMultiplier} × media prestazioni e risultati + saldo sfide. Il minimo è {rules.minimumElo}.
+          ELO = base personale da Excel + {rules.performanceMultiplier} × media delle nuove partite + saldo sfide. Il minimo è {rules.minimumElo}.
         </p>
         <p>
-          Per ogni giocatore sommiamo i punti prestazione e risultato e dividiamo per le sue partite concluse.
+          La base personale è l’ELO ottenuto dallo storico Excel con il calcolo originale: resta invariata quando giochi nuove partite.
+          Per la nuova media sommiamo soltanto i punti prestazione e risultato delle partite concluse dell’arbitro
+          e dividiamo soltanto per le presenze in queste nuove partite.
           Moltiplichiamo questa media per {rules.performanceMultiplier} per rendere più visibili le differenze di rendimento,
-          senza premiare il solo numero di presenze. La media si aggiorna dopo ogni partita; se non hai ancora giocato vale zero.
+          senza premiare il solo numero di presenze. La nuova media si aggiorna dopo ogni partita dell’arbitro;
+          prima della prima nuova partita vale zero. Le presenze Excel non entrano in questa media.
         </p>
         <div>
           <h3 className="text-xl text-gold">Punti per ogni partita</h3>
@@ -70,9 +73,11 @@ export function EloRules() {
         <div>
           <h3 className="text-xl text-gold">Storico e nuovi ingressi</h3>
           <p className="mt-2">
-            Il roster originale parte da {rules.baseElo}. I nuovi giocatori partono dall’ELO attivo più basso meno {rules.newcomerOffset},
+            La base del roster originale è {rules.baseElo} più la media originale dei punti dello storico Excel, con minimo zero e senza ×{rules.performanceMultiplier}.
+            I nuovi giocatori, senza storico Excel, partono dall’ELO attivo più basso meno {rules.newcomerOffset},
             con minimo {rules.minimumElo}; questa base resta fissata all’ingresso.
-            Lo storico Excel contribuisce alla media ×{rules.performanceMultiplier}, senza scambi sfida. Le partite successive aggiornano sia la media sia le sfide.
+            Le regole nuove non vengono applicate alle partite Excel: nessun moltiplicatore e nessuno scambio sfida sullo storico.
+            Soltanto le partite dell’arbitro aggiornano la nuova media ×{rules.performanceMultiplier} e il saldo sfide.
             Contano solo gli incontri conclusi: bozze, partite annullate e incontri senza risultato non contano. Non sono ammessi pareggi.
             Le correzioni e le eliminazioni ricalcolano gli ELO nell’ordine dello storico, usando ogni volta i rating prima della partita.
             I calcoli mantengono la precisione; gli arrotondamenti sono solo di visualizzazione.

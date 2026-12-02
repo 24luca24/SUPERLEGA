@@ -18,13 +18,13 @@ Next.js, React e TypeScript per il torneo aziendale di calciobalilla. PostgreSQL
 
 ## Regole ELO e dati iniziali
 
-Un unico ELO individuale, minimo zero. Il roster originale ha base 100. Il rating è `max(0, base_iniziale + 4 * somma_punti_prestazione_e_risultato / partite_concluse + somma_scambi_sfida)`, con media zero per chi non ha ancora giocato. La media si aggiorna dopo ogni partita, senza arrotondamenti intermedi. Il file Excel contiene 14 giocatori, 30 risultati completi e 10 incontri senza gol. Le 40 righe originali sono archiviate; i 10 incontri incompleti non sono ufficiali.
+Un unico ELO individuale, minimo zero. Il roster originale ha base 100. Il rating è `max(0, fondamento_personale + 4 * media_prestazione_e_risultato_sole_partite_arbitro + somma_scambi_sfida)`. Il fondamento personale è l’ELO originale da Excel: `max(0, base_iniziale + media_originale_Excel)`, senza moltiplicatore né sfide. Per chi non ha storico Excel coincide con la base fissata all’ingresso. La nuova media vale zero prima della prima partita arbitro e non include gol o presenze Excel. La media si aggiorna dopo ogni partita, senza arrotondamenti intermedi. Il file Excel contiene 14 giocatori, 30 risultati completi e 10 incontri senza gol. Le 40 righe originali sono archiviate; i 10 incontri incompleti non sono ufficiali.
 
-Attaccanti: +1 per gol e −0,5 sotto 5 gol. Difensori: +2 per gol, −0,3 per gol subito dalla squadra e +1 sotto 4 subiti. Vittoria +3, sconfitta −3 per entrambi i ruoli. Ogni giocatore viene normalizzato per le proprie presenze concluse; la media viene moltiplicata per 4. Il saldo sfide non è normalizzato né moltiplicato. La variazione totale include entrambe le componenti: vincere non garantisce da solo un aumento del rating.
+Attaccanti: +1 per gol e −0,5 sotto 5 gol. Difensori: +2 per gol, −0,3 per gol subito dalla squadra e +1 sotto 4 subiti. Vittoria +3, sconfitta −3 per entrambi i ruoli. La media originale Excel resta invariata. Nelle nuove partite ogni giocatore viene normalizzato soltanto per le proprie presenze concluse nelle partite arbitro; solo questa nuova media viene moltiplicata per 4. Il saldo sfide non è normalizzato né moltiplicato. La variazione totale include entrambe le componenti: vincere non garantisce da solo un aumento del rating.
 
-**Storico Excel (`baseline`)**: contribuisce alla media con prestazione e risultato, senza scambi sfida. L’ordine delle righe è stato confermato dal proprietario; non sono inventate date storiche.
+**Storico Excel (`baseline`)**: determina il fondamento personale con la media originale di prestazione e risultato, senza fattore 4 e senza scambi sfida. Le nuove regole non modificano i rating e gli eventi originali importati. L’ordine delle righe è stato confermato dal proprietario; non sono inventate date storiche.
 
-**Nuove partite (`standard`)**: aggiornano la stessa media ×4 e aggiungono separatamente le sfide tra coppie. La forza di ogni coppia è la media dei due ELO prima della partita. La differenza assoluta tra le medie determina la fascia; entro 10 compresi le coppie sono alla pari. Ciascun vincitore riceve lo stesso bonus, ciascun perdente perde lo stesso importo.
+**Nuove partite (`standard`)**: aggiornano una media separata ×4 sopra il fondamento personale e aggiungono separatamente le sfide tra coppie. La forza di ogni coppia è la media dei due ELO prima della partita. La differenza assoluta tra le medie determina la fascia; entro 10 compresi le coppie sono alla pari. Ciascun vincitore riceve lo stesso bonus, ciascun perdente perde lo stesso importo.
 
 | Differenza tra medie ELO | Favorita vince | Favorita perde | Sfavorita vince | Sfavorita perde |
 |---|---:|---:|---:|---:|
@@ -34,7 +34,7 @@ Attaccanti: +1 per gol e −0,5 sotto 5 gol. Difensori: +2 per gol, −0,3 per g
 | Oltre 30, fino a 40 | +2 | −14 | +14 | −2 |
 | Oltre 40 | +1 | −15 | +15 | −1 |
 
-Ogni conferma riceve un ordine successivo allo storico. Modifiche ed eliminazioni ricalcolano tutta la sequenza. `challenge_gap_before` registra la differenza tra medie delle coppie; `opponent_id` conserva il riferimento all’avversario dello stesso ruolo, senza determinare il bonus. I punti prestazione nel registro restano grezzi; `normalized_performance_delta` include il fattore 4. La tabella nell’app usa la stessa configurazione dell’algoritmo.
+Ogni conferma riceve un ordine successivo allo storico. Modifiche ed eliminazioni ricalcolano tutta la sequenza. `challenge_gap_before` registra la differenza tra medie delle coppie per le nuove partite; il valore informativo originale dello storico Excel viene preservato; `opponent_id` conserva il riferimento all’avversario dello stesso ruolo, senza determinare il bonus. I punti prestazione nel registro restano grezzi; `normalized_performance_delta` include il fattore 4 solo nelle partite arbitro. I conteggi e i totali baseline sono derivati separatamente dal registro per impedire che le presenze Excel diluiscano la nuova media. La tabella nell’app usa la stessa configurazione dell’algoritmo.
 
 I nuovi ingressi partono dall’ELO attivo più basso meno 10 (con minimo zero); la base viene fissata all’inserimento da un trigger DB e mantenuta nei successivi ricalcoli. Questo non abilita registrazioni pubbliche: restano gli account ammessi dall’organizzatore.
 

@@ -131,6 +131,35 @@ describe("partita live su PostgreSQL", () => {
       expect(reconstructed.events.find((e) => e.playerId === event.playerId)?.challengeGapBefore).toBe(25);
     }
   });
+  it("la prima partita arbitro parte dal fondamento Excel senza ripesarlo o diluire i punti nuovi", async () => {
+    const season = (await sql.query<{ id: string }>("select id from public.seasons where active")).rows[0].id;
+    const batch = (await sql.query<{ id: string }>("insert into public.import_batches(source_sha256,source_name,raw_workbook) values($1,'foundation-test','{}') returning id", [randomUUID()])).rows[0].id;
+    const imported: HistoricalMatch = {
+      id: randomUUID(), ...lineup, status: "completed", ratingPolicy: "baseline", historyOrder: 1,
+      goals: { [ids[0]]: 4, [ids[1]]: 2, [ids[2]]: 3, [ids[3]]: 1 }, createdAt: "", version: 1, seasonId: season,
+    };
+    const roster: Player[] = ids.map((id, index) => ({ id, role: index % 2 ? "defender" : "striker", animal: id, city: "", displayName: id, active: true, currentElo: 100 }));
+    const foundation = recalculateHistory([imported], roster);
+    await sql.exec("begin");
+    await sql.query("insert into public.matches(id,status,season_id,home_striker_id,home_defender_id,away_striker_id,away_defender_id,rating_policy,history_order,import_batch_id,source_row) values($1,'completed',$2,$3,$4,$5,$6,'baseline',1,$7,1)", [imported.id, season, ...ids, batch]);
+    for (const [id, goals] of Object.entries(imported.goals)) await sql.query("insert into public.match_goals(match_id,player_id,goals) values($1,$2,$3)", [imported.id, id, goals]);
+    await sql.exec("commit");
+    for (const event of foundation.events) await sql.query("insert into public.elo_events(match_id,player_id,opponent_id,elo_before,performance_result_delta,normalized_performance_delta,challenge_gap_before,challenge_delta,total_requested_delta,actual_delta,elo_after) values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)", [event.matchId, event.playerId, event.opponentId, event.eloBefore, event.performanceResultDelta, event.normalizedPerformanceDelta, event.challengeGapBefore, event.challengeDelta, event.totalRequestedDelta, event.actualDelta, event.eloAfter]);
+    for (const player of foundation.players) await sql.query("update public.players set current_elo=$1 where id=$2", [player.currentElo, player.id]);
+    const before = (await sql.query("select * from public.elo_events where match_id=$1 order by player_id", [imported.id])).rows;
+    const game = await createLiveMatch(owner, { id: randomUUID(), ...lineup }, pool);
+    for (const [index, playerId] of [ids[0], ids[0], ids[0], ids[0], ids[1], ids[1], ids[2], ids[2], ids[2], ids[3]].entries()) {
+      await changeLiveMatch(owner, game.id, goal(index, playerId), pool);
+    }
+    const done = await changeLiveMatch(owner, game.id, { kind: "finalize", mutationId: randomUUID(), version: 10 }, pool);
+    const striker = done.eloDeltas.find((event) => event.playerId === ids[0])!;
+    expect(striker.eloBefore).toBe(106.5);
+    expect(striker.normalizedPerformanceDelta).toBe(26);
+    expect(striker.eloAfter).toBe(140.5);
+    expect((await sql.query("select * from public.elo_events where match_id=$1 order by player_id", [imported.id])).rows).toEqual(before);
+    const rebuilt = recalculateHistory([imported, done], roster);
+    for (const event of done.eloDeltas) expect(rebuilt.players.find((player) => player.id === event.playerId)?.currentElo).toBeCloseTo(event.eloAfter, 8);
+  });
   it("verifica il ruolo admin sul DB e blocca un altro giocatore", async () => {
     const match = await createLiveMatch(owner, { id: randomUUID(), ...lineup }, pool);
     await expect(changeLiveMatch({ ...other, is_admin: true }, match.id, goal(0), pool)).rejects.toThrow(/Roberto|ROBERTO/);
