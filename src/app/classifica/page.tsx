@@ -1,86 +1,87 @@
-import { buildIndividualStandings, buildPairStandings } from "@/lib/domain/standings";
+import { buildPairStandings } from "@/lib/domain/standings";
 import { loadTournament } from "@/lib/server/tournament";
 import { Suspense } from "react";
 
+const matchDate = new Intl.DateTimeFormat("it-IT", {
+  dateStyle: "short",
+  timeStyle: "short",
+  timeZone: "Europe/Zurich",
+});
+
 async function Standings() {
-  const {matches,players}=await loadTournament();
-  const names=new Map(players.map((p)=>[p.id,p.displayName]));
+  const { matches, players } = await loadTournament();
+  const names = new Map(players.map((player) => [player.id, player.displayName]));
+  const name = (id: string) => names.get(id) ?? id;
   const pairRows = buildPairStandings(matches);
-  const individualRows = buildIndividualStandings(matches, players);
+  // loadTournament returns the official history in chronological order.
+  const history = [...matches].reverse();
 
   return (
     <div className="space-y-4">
       <section className="panel p-4">
-        <h1 className="text-4xl text-gold">Classifica coppie</h1>
-        <div className="mt-3 overflow-x-auto">
-          <table className="w-full text-left text-sm">
-            <thead className="text-text-muted">
+        <h1 className="text-3xl text-gold sm:text-4xl">Classifica coppie</h1>
+        {pairRows.length ? (
+          <table className="mt-3 w-full table-fixed text-left text-sm">
+            <thead className="text-xs uppercase tracking-wider text-text-muted">
               <tr>
-                <th>#</th>
-                <th>Coppia</th>
-                <th>Pt</th>
-                <th>V</th>
-                <th>P</th>
-                <th>GF</th>
-                <th>GS</th>
-                <th>DR</th>
+                <th scope="col" className="w-8 py-3">#</th>
+                <th scope="col" className="py-3">Coppia</th>
+                <th scope="col" className="w-14 py-3 text-right">Punti</th>
               </tr>
             </thead>
             <tbody>
               {pairRows.map((row, index) => (
                 <tr key={row.key} className="border-t border-white/8">
-                  <td className="py-2">{index + 1}</td>
-                  <td>{row.members.map((id)=>names.get(id)??id).join(" + ")}</td>
-                  <td>{row.points}</td>
-                  <td>{row.wins}</td>
-                  <td>{row.losses}</td>
-                  <td>{row.goalsFor}</td>
-                  <td>{row.goalsAgainst}</td>
-                  <td>{row.goalDifference}</td>
+                  <td className="py-3 align-middle tabular-nums text-text-muted">{index + 1}</td>
+                  <td className="space-y-1 py-3 pr-2 font-medium [overflow-wrap:anywhere]">
+                    {row.members.map((id) => <span key={id} className="block">{name(id)}</span>)}
+                  </td>
+                  <td className="py-3 text-right text-xl font-bold tabular-nums text-gold">{row.points}</td>
                 </tr>
               ))}
             </tbody>
           </table>
-        </div>
+        ) : <p className="mt-3 text-sm text-text-muted">La classifica sarà disponibile dopo la prima partita conclusa.</p>}
       </section>
 
       <section className="panel p-4">
-        <h2 className="text-4xl text-gold">Classifica individuale</h2>
-        <div className="mt-3 overflow-x-auto">
-          <table className="w-full text-left text-sm">
-            <thead className="text-text-muted">
-              <tr>
-                <th>#</th>
-                <th>Giocatore</th>
-                <th>Ruolo</th>
-                <th>P</th>
-                <th>V</th>
-                <th>S</th>
-                <th>Gol</th>
-                <th>ELO</th>
-              </tr>
-            </thead>
-            <tbody>
-              {individualRows.map((row, index) => (
-                <tr key={row.playerId} className="border-t border-white/8">
-                  <td className="py-2">{index + 1}</td>
-                  <td>{row.displayName}</td>
-                  <td>{row.role === "striker" ? "Attaccante" : "Difensore"}</td>
-                  <td>{row.matches}</td>
-                  <td>{row.wins}</td>
-                  <td>{row.losses}</td>
-                  <td>{row.goalsFor}</td>
-                  <td>{row.elo.toFixed(1)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <h2 className="text-3xl text-gold sm:text-4xl">Storico partite</h2>
+        <p className="mt-1 text-sm text-text-muted">Tutte le partite concluse, dalla più recente.</p>
+        {history.length ? (
+          <ol className="mt-4 space-y-3">
+            {history.map((match) => {
+              const homeGoals = (match.goals[match.home.strikerId] ?? 0) + (match.goals[match.home.defenderId] ?? 0);
+              const awayGoals = (match.goals[match.away.strikerId] ?? 0) + (match.goals[match.away.defenderId] ?? 0);
+
+              return (
+                <li key={match.id} data-match-id={match.id} className="rounded-xl border border-white/8 bg-panel-soft p-3 sm:p-4">
+                  <p className="mb-3 text-xs text-text-muted">
+                    {match.ratingPolicy === "baseline" ? "Storico torneo" : "Partita ELO"}
+                    {match.ratingPolicy === "baseline" && match.historyOrder !== undefined
+                      ? ` · #${match.historyOrder}`
+                      : match.completedAt && <> · <time dateTime={match.completedAt}>{matchDate.format(new Date(match.completedAt))}</time></>}
+                  </p>
+                  <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 sm:gap-4">
+                    <p className="min-w-0 space-y-1 text-sm font-medium [overflow-wrap:anywhere]">
+                      <span className="block">{name(match.home.strikerId)}</span>
+                      <span className="block">{name(match.home.defenderId)}</span>
+                    </p>
+                    <strong aria-label={`Risultato ${homeGoals} a ${awayGoals}`} className="whitespace-nowrap text-xl tabular-nums text-gold sm:text-2xl">{homeGoals} – {awayGoals}</strong>
+                    <p className="min-w-0 space-y-1 text-right text-sm font-medium [overflow-wrap:anywhere]">
+                      <span className="block">{name(match.away.strikerId)}</span>
+                      <span className="block">{name(match.away.defenderId)}</span>
+                    </p>
+                  </div>
+                </li>
+              );
+            })}
+          </ol>
+        ) : <p className="mt-4 text-sm text-text-muted">Nessuna partita conclusa.</p>}
       </section>
     </div>
   );
 }
 
 export default function ClassificaPage() {
-  return <Suspense fallback={<p>Caricamento classifiche…</p>}><Standings /></Suspense>;
+  return <Suspense fallback={<p>Caricamento classifica e storico…</p>}><Standings /></Suspense>;
 }

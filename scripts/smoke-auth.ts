@@ -36,7 +36,7 @@ async function main() {
       assert.equal(response.status,200,`${path} non disponibile`);
       const html=await response.text();
       assert(!html.includes('NEXT_HTTP_ERROR_FALLBACK;500'),`${path} errore di rendering`);
-      assert(html.includes(path==="/profilo"?"Il tuo profilo":path==="/classifica"?"Classifica individuale":"Attaccanti"));
+      assert(html.includes(path==="/profilo"?"Il tuo profilo":path==="/classifica"?"Storico partite":"Attaccanti"));
       if(path.startsWith("/ranking")) {
         const unit=path.includes("goals")?"gol":"ELO";
         assert(html.includes(`<title`) && html.includes(`Attaccanti: ranking per ${unit}`), "Grafico attaccanti assente.");
