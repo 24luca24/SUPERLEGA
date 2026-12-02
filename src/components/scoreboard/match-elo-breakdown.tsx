@@ -2,11 +2,13 @@ import { ChevronDown } from "lucide-react";
 import { SUPERLEGA_ELO_CONFIG } from "@/lib/domain/trophies";
 import type { MatchRecord, PlayerEloDelta, Role } from "@/types/domain";
 
-const number = (value: number) => value.toLocaleString("it-IT", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const signed = (value: number) => {
+export const formatMatchElo = (value: number) => value.toLocaleString("it-IT", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+export const formatMatchEloDelta = (value: number) => {
   const rounded = Math.abs(value) < 0.005 ? 0 : value;
-  return `${rounded > 0 ? "+" : rounded < 0 ? "−" : ""}${number(Math.abs(rounded))}`;
+  return `${rounded > 0 ? "+" : rounded < 0 ? "−" : ""}${formatMatchElo(Math.abs(rounded))}`;
 };
+const number = formatMatchElo;
+const signed = formatMatchEloDelta;
 const color = (value: number) => value > 0 ? "text-green-400" : value < 0 ? "text-red-400" : "text-text-muted";
 
 interface Props {

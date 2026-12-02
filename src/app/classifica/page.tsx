@@ -1,5 +1,7 @@
 import { buildPairStandings } from "@/lib/domain/standings";
 import { loadTournament } from "@/lib/server/tournament";
+import { HistoryMatchElo } from "@/components/scoreboard/history-match-elo";
+import { formatMatchEloDelta } from "@/components/scoreboard/match-elo-breakdown";
 import { Suspense } from "react";
 
 const matchDate = new Intl.DateTimeFormat("it-IT", {
@@ -9,7 +11,7 @@ const matchDate = new Intl.DateTimeFormat("it-IT", {
 });
 
 async function Standings() {
-  const { matches, players } = await loadTournament();
+  const { matches, players } = await loadTournament({ includeEloEvents: true });
   const names = new Map(players.map((player) => [player.id, player.displayName]));
   const name = (id: string) => names.get(id) ?? id;
   const pairRows = buildPairStandings(matches);
@@ -54,6 +56,13 @@ async function Standings() {
             {history.map((match) => {
               const homeGoals = (match.goals[match.home.strikerId] ?? 0) + (match.goals[match.home.defenderId] ?? 0);
               const awayGoals = (match.goals[match.away.strikerId] ?? 0) + (match.goals[match.away.defenderId] ?? 0);
+              const participant = (id: string) => {
+                const delta = match.eloDeltas.find((event) => event.playerId === id);
+                return <span className="block">
+                  <span className="block">{name(id)}</span>
+                  {delta && <span data-player-elo={id} className={`block text-xs tabular-nums ${delta.actualDelta > 0 ? "text-green-400" : delta.actualDelta < 0 ? "text-red-400" : "text-text-muted"}`}>{formatMatchEloDelta(delta.actualDelta)} ELO</span>}
+                </span>;
+              };
 
               return (
                 <li key={match.id} data-match-id={match.id} className="rounded-xl border border-white/8 bg-panel-soft p-3 sm:p-4">
@@ -65,15 +74,16 @@ async function Standings() {
                   </p>
                   <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 sm:gap-4">
                     <p className="min-w-0 space-y-1 text-sm font-medium [overflow-wrap:anywhere]">
-                      <span className="block">{name(match.home.strikerId)}</span>
-                      <span className="block">{name(match.home.defenderId)}</span>
+                      {participant(match.home.strikerId)}
+                      {participant(match.home.defenderId)}
                     </p>
                     <strong aria-label={`Risultato ${homeGoals} a ${awayGoals}`} className="whitespace-nowrap text-xl tabular-nums text-gold sm:text-2xl">{homeGoals} – {awayGoals}</strong>
                     <p className="min-w-0 space-y-1 text-right text-sm font-medium [overflow-wrap:anywhere]">
-                      <span className="block">{name(match.away.strikerId)}</span>
-                      <span className="block">{name(match.away.defenderId)}</span>
+                      {participant(match.away.strikerId)}
+                      {participant(match.away.defenderId)}
                     </p>
                   </div>
+                  <HistoryMatchElo match={match} names={Object.fromEntries([match.home.strikerId, match.home.defenderId, match.away.strikerId, match.away.defenderId].map((id) => [id, name(id)]))} />
                 </li>
               );
             })}

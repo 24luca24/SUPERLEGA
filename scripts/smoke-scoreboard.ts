@@ -58,7 +58,7 @@ async function main() {
     for(const [index,game] of [...realResults.matches].reverse().entries()){
       await sql.exec("begin");
       await sql.query(`insert into public.matches(id,status,season_id,home_striker_id,home_defender_id,away_striker_id,away_defender_id,version,history_order,rating_policy,import_batch_id,source_row)
-        values($1,'completed',$2,$3,$4,$5,$6,$7,$8,'baseline',$9,$8)`,[game.id,season,game.home.strikerId,game.home.defenderId,game.away.strikerId,game.away.defenderId,game.version,index+1,batch]);
+        values($1,'completed',$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,[game.id,season,game.home.strikerId,game.home.defenderId,game.away.strikerId,game.away.defenderId,game.version,index+1,game.ratingPolicy??"standard",game.ratingPolicy==="baseline"?batch:null,game.ratingPolicy==="baseline"?index+1:null]);
       for(const [id,goals] of Object.entries(game.goals))await sql.query("insert into public.match_goals(match_id,player_id,goals) values($1,$2,$3)",[game.id,id,goals]);
       await sql.exec("commit");
     }
@@ -93,6 +93,39 @@ async function main() {
       try{const id=new URL(route.request().url()).pathname.split("/").pop()!;await route.fulfill({status:200,json:{match:await correctResult(actor,id,route.request().postDataJSON() as ResultCorrection,pool)}});}
       catch(error){await route.fulfill({status:error instanceof MatchError?error.status:500,json:{error:error instanceof Error?error.message:"Errore"}});}
     });
+    await page.goto(`${origin}/classifica`);
+    const historyGames = [realResults.matches.find((game) => game.ratingPolicy === "baseline"), realResults.matches.find((game) => game.ratingPolicy !== "baseline")];
+    for (const historyGame of historyGames) {
+      if (!historyGame) continue;
+      const card = page.locator(`[data-match-id="${historyGame.id}"]`);
+      const historyEvents = seedRatings.events.filter((event) => event.matchId === historyGame.id);
+      const signedHistory = (value: number) => {
+        const rounded = Math.abs(value) < 0.005 ? 0 : value;
+        return `${rounded > 0 ? "+" : rounded < 0 ? "−" : ""}${Math.abs(rounded).toLocaleString("it-IT", {minimumFractionDigits:2,maximumFractionDigits:2})}`;
+      };
+      assert.equal(await card.locator("[data-player-elo]").count(), 4);
+      for (const event of historyEvents) assert.equal(await card.locator(`[data-player-elo="${event.playerId}"]`).innerText(), `${signedHistory(event.actualDelta)} ELO`);
+      assert.equal(await card.locator("article").count(), 0, "I calcoli nello storico devono partire chiusi.");
+      await card.getByLabel(`Dettagli ELO partita ${historyGame.id}`, {exact:true}).click();
+      const playerSummaries = card.locator('summary[aria-label^="Calcolo ELO di "]');
+      await playerSummaries.first().waitFor();
+      assert.equal(await playerSummaries.count(), 4);
+      await playerSummaries.first().click();
+      await card.getByRole("heading", {name:"1. Punti della partita",exact:true}).first().waitFor();
+      assert.equal(await card.locator("article").count(), 4, "Aprire un calcolo individuale non deve chiudere la partita.");
+      for (const event of historyEvents) {
+        const playerCard = card.locator(`[data-player-id="${event.playerId}"]`);
+        assert.equal(await playerCard.getByLabel(`Variazione ELO totale di ${screen.players.find((player) => player.id === event.playerId)!.displayName}`, {exact:true}).locator("dd").last().textContent(), signedHistory(event.actualDelta));
+      }
+      if (historyGame.ratingPolicy === "baseline") assert(await card.getByText("Lo storico Excel usa la media originale, senza moltiplicatore.", {exact:true}).first().isVisible());
+      await page.setViewportSize({width:320,height:740});
+      assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth && [...document.querySelectorAll("article")].every((item) => item.scrollWidth <= item.clientWidth)), "Storico ELO troppo largo a 320 px.");
+      await page.setViewportSize({width:390,height:844});
+      await card.getByLabel(`Dettagli ELO partita ${historyGame.id}`, {exact:true}).scrollIntoViewIfNeeded();
+      await page.screenshot({path:"/private/tmp/superlega-storico-elo.png",fullPage:true});
+      await card.getByLabel(`Dettagli ELO partita ${historyGame.id}`, {exact:true}).click();
+      await page.waitForFunction((id) => !document.querySelector(`[data-match-id="${id}"] article`), historyGame.id);
+    }
     await page.goto(`${origin}/generatore`);
     await page.getByRole("button",{name:"Seleziona tutti",exact:true}).click();
     await page.getByRole("button",{name:"Genera partita",exact:true}).click();
@@ -211,7 +244,7 @@ async function main() {
       assert.equal((await sql.query<{total:number}>("select count(*)::int total from public.result_changes")).rows[0].total,2);
     }
     assert.deepEqual(pageErrors, []);
-    console.log("Browser mobile: arbitro, osservatore, generatore, contatori, dettagli ELO per tutti e quattro i giocatori prima/dopo conferma, layout a 320 px, correzione ed eliminazione verificati su PostgreSQL isolato. Nessun risultato di prova su Supabase.");
+    console.log("Browser mobile: storico con delta Excel originali e tendine individuali, dettagli ELO prima/dopo conferma, layout a 320 px, arbitro, osservatore, generatore, contatori, correzione ed eliminazione verificati. Scritture di prova solo su PostgreSQL isolato.");
   } finally {
     if (authenticated) await context.request.post(`${origin}/api/auth/logout`, { headers: { origin }, maxRedirects: 0 }).catch(() => undefined);
     await Promise.all(context.pages().map((tab)=>tab.unrouteAll({behavior:"wait"})));

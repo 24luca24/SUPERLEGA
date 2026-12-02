@@ -2,6 +2,7 @@ import "server-only";
 import type { PoolClient } from "pg";
 import { database } from "./db";
 import { PLAYER_RATING_SELECT, playerFromRow, type PlayerRow } from "./player-row";
+import { eloDeltaFromRow, type EloEventRow } from "./elo-row";
 import { computeMatchEloDeltas, teamEloDifference } from "../domain/elo";
 import { lastPartnersFromMatches, repeatsLastPartner } from "../domain/pairings";
 import { validateHistoricalMatch } from "../domain/history";
@@ -20,7 +21,6 @@ interface MatchRow {
   owner_user_id: string | null; scorekeeper_user_id: string | null;
   rating_policy: "baseline" | "standard"; created_at: Date; completed_at: Date | null; version: number;
 }
-interface EventRow { player_id: string; elo_before: string; performance_result_delta: string; normalized_performance_delta: string; challenge_delta: string; total_requested_delta: string; elo_after: string; actual_delta: string }
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export function isUuid(value: unknown): value is string { return typeof value === "string" && uuid.test(value); }
 const playersFromRows = (rows: PlayerRow[]): Player[] => rows.map(playerFromRow);
@@ -42,7 +42,7 @@ async function requireActor(client: MatchClient, actor: MatchActor) {
   // Recheck the stored role instead of accepting client-supplied privileges.
   return { id: actor.id, is_admin: user.rows[0].is_admin && user.rows[0].username_norm === "roberto" };
 }
-interface MatchDetails { goals: { player_id: string; goals: number }[]; can_undo: boolean; events: EventRow[] }
+interface MatchDetails { goals: { player_id: string; goals: number }[]; can_undo: boolean; events: EloEventRow[] }
 function hydratedMatch(row: MatchRow, details: MatchDetails): LiveMatch {
   return {
     id: row.id, status: row.status, ratingPolicy: row.rating_policy, historyOrder: row.history_order??undefined,
@@ -52,7 +52,7 @@ function hydratedMatch(row: MatchRow, details: MatchDetails): LiveMatch {
     createdAt: new Date(row.created_at).toISOString(), completedAt: row.completed_at ? new Date(row.completed_at).toISOString() : undefined,
     version: row.version, seasonId: row.season_id, scorekeeperId: row.scorekeeper_user_id ?? undefined,
     canUndo: row.status === "live" && details.can_undo,
-    eloDeltas: details.events.map((e) => ({ playerId: e.player_id, eloBefore: Number(e.elo_before), performanceResultDelta: Number(e.performance_result_delta), normalizedPerformanceDelta: Number(e.normalized_performance_delta), challengeDelta: Number(e.challenge_delta), totalRequestedDelta: Number(e.total_requested_delta), eloAfter: Number(e.elo_after), actualDelta: Number(e.actual_delta) })),
+    eloDeltas: details.events.map(eloDeltaFromRow),
   };
 }
 const matchDetailsSql = (id: string) => `
